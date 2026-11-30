@@ -61,9 +61,9 @@
 // 左右轮相对基础速度的最大修正量
 #define FLYCAR_MAX_CORRECTION    0.50f                              // 左右轮相对基础速度的最大修正量，单位 m/s
 
-// 视觉处理的前瞻比例，越大越看远处，越小越看近处
+// 基础前瞻比例；普通弯道的连续远线会在此基础上自适应增加前瞻
 #define FLYCAR_MIN_CONFIDENCE    15                             // 视觉结果的置信度低于该值时，立即停车
-#define FLYCAR_PREVIEW_PERCENT   50                             // 视觉处理的前瞻比例，越大越看远处，越小越看近处
+#define FLYCAR_PREVIEW_PERCENT   50                             // 基础前瞻百分比；普通弯道最多额外增加 15
 #define FLYCAR_DISPLAY_DIV        2                             // 每四帧刷新一次屏幕，减少单核图像显示造成的追线延迟
 #define FLYCAR_CAMERA_ROTATE_180  1                             // 摄像头倒装时将原始帧旋转 180° 后再识别
 #define FLYCAR_IMAGE_WIDTH      128                             // 显示摄像头缩略图的宽度

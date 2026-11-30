@@ -90,7 +90,23 @@ int main(void)
 
     clear_frame();
     line(94, 119, 140, 0, 3);
+    vision_set_preview(&vision, 50);
     failed += check("bend", VISION_BEND, 1);
+    if (vision.result.preview_percent <= 50) ++failed;
+
+    clear_frame();
+    line(94, 119, 48, 0, 3);
+    vision_set_preview(&vision, 50);
+    failed += check("left preview", VISION_BEND, -1);
+    if (vision.result.preview_percent <= 50) ++failed;
+
+    /* 远处孤立的另一条白线不能触发增强前瞻。 */
+    clear_frame();
+    line(94, 119, 94, 65, 3);
+    line(140, 45, 140, 30, 3);
+    vision_set_preview(&vision, 50);
+    vision_process(&vision, &frame[0][0], W, H, W);
+    if (vision.result.preview_percent != 50) ++failed;
 
     /* 赛道视频中的折角含一段 45 度过渡线，而非单个横向直角白条。 */
     clear_frame();
@@ -230,7 +246,9 @@ int main(void)
     clear_frame();
     line(94, 0, 94, 119, 3);
     line(3, 60, 184, 60, 3);
+    vision_set_preview(&vision, 50);
     failed += check("cross", VISION_CROSS, 0);
+    if (vision.result.preview_percent != 50) ++failed;
 
     clear_frame();
     line(100, 0, 100, 119, 3);

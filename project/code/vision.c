@@ -18,6 +18,10 @@
 #define SPARSE_CORNER_TRACK_FRAMES 4
 #define CORNER_HOLD_FRAMES   3
 #define CORNER_TARGET_STEP  16
+#define PREVIEW_BEND_HEADING_MIN 8
+#define PREVIEW_BEND_EXTRA_MAX  15
+#define PREVIEW_MIN_CONTIGUOUS_ROWS 8
+#define PREVIEW_TIP_ROWS     4
 
 typedef struct
 {
@@ -311,6 +315,7 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
     int near_split_rows = 0;
     int valid_rows = 0, roi_valid_rows = 0;
     int target, error, fork_side, retry = 0, corner_released = 0;
+    int preview_lead = 0;
     int near_x, mid_x, far_x, preview;
 
     if (!ctx) return;
@@ -540,16 +545,50 @@ track_rows:
     r->heading = (int16_t)(far_x - near_x);
     r->curvature = (int16_t)(far_count && mid_count ?
                              far_x - 2 * mid_x + near_x : 0);
-    /* 用近、中、远三段中心估计目标点。曲率只是图像趋势，不是道路半径。
-       原二次插值在折角处会用正曲率抵消向右的远处线位（左弯同理），
-       造成目标几乎停留在近处。先按前瞻线性靠近远处，再用同向曲率
-       少量提前转向；低置信度时略缩短前瞻。 */
+    /* 近、中、远三段均值给出基础前瞻；低置信度时少看远处。
+       普通弯道若远处主线连续可见，则按远近偏差增加前瞻，
+       再取该连续线段最远的几行补一点提前量。路口、旁线、环岛
+       不使用增强前瞻，避免目标被另一条白线拉走。 */
     preview = ctx->preview_setting;
     if (r->confidence < 50) preview -= 10;
     preview = clamp_i(preview, 15, 90);
+    if (r->confidence >= 50 && mid_count >= 6 && near_count >= 8 &&
+        abs_i(r->heading) >= PREVIEW_BEND_HEADING_MIN &&
+        wide_rows < 2 && split_rows < 2 &&
+        near_split_rows == 0 && !hint &&
+        ctx->ring_phase == VISION_RING_IDLE)
+    {
+        int contiguous = 0, farthest = h / 2;
+        /* 从中区向远处连续追踪，不能从断开的远处亮点取目标。 */
+        for (y = h / 2 - 1; y >= h / 4; --y)
+        {
+            if (!r->valid[y] ||
+                r->right[y] - r->left[y] + 1 > NORMAL_RUN_MAX ||
+                (contiguous && abs_i(r->center[y] - r->center[y + 1]) > w / 12))
+                break;
+            farthest = y;
+            ++contiguous;
+        }
+        if (contiguous >= PREVIEW_MIN_CONTIGUOUS_ROWS)
+        {
+            int tip_x = 0, lead, i;
+            for (i = 0; i < PREVIEW_TIP_ROWS; ++i)
+                tip_x += r->center[farthest + i];
+            tip_x /= PREVIEW_TIP_ROWS;
+            lead = tip_x - far_x;
+            preview = clamp_i(preview +
+                              clamp_i((abs_i(r->heading) - 6) * 2 / 3,
+                                      0, PREVIEW_BEND_EXTRA_MAX),
+                              15, 90);
+            /* 远端必须继续朝当前弯曲方向延伸，且不得突然跳到邻线。 */
+            if (lead * r->heading > 0 && abs_i(lead) <= w / 8)
+                preview_lead = lead / 2;
+        }
+    }
     r->preview_percent = (uint8_t)preview;
     target = near_x + r->heading * preview / 100 +
-             r->curvature * preview * (100 - preview) / 10000;
+             r->curvature * preview * (100 - preview) / 10000 +
+             preview_lead;
     target = clamp_i(target, 1, w - 2);
     r->feature = VISION_STRAIGHT;
     /* 低机位下横向白线会显得更厚；允许最多约 1/5 帧高的宽行。

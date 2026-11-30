@@ -53,7 +53,7 @@ typedef struct
     int16_t heading;           /* 远处中心减近处中心，单位为像素 */
     int16_t curvature;         /* 远 - 2×中 + 近；仅为图像内的弯曲趋势 */
     int16_t preview_x;         /* 本帧选出的目标横坐标 */
-    uint8_t preview_percent;   /* 常规前瞻 15～90；岔路时直接取远处中心，记为 100 */
+    uint8_t preview_percent;   /* 普通弯可自适应增加前瞻，范围 15～90；岔路/出口记为 100 */
     uint8_t threshold;
     uint8_t confidence;        /* 下方 3/4 视野的有效扫描行占比，范围 0～100 */
     uint8_t valid_rows;
