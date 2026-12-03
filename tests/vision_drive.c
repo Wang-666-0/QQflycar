@@ -1,7 +1,7 @@
 /* 宿主机测试：只检查视觉给出的轮速目标，不替代电机闭环或实车测试。 */
-#define main static vision_firmware_main
+#define vision_run static vision_firmware_main
 #include "../project/code/vision_main.c"
-#undef main
+#undef vision_run
 
 static float observed_left, observed_right;
 static unsigned stop_count;

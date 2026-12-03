@@ -38,11 +38,12 @@
 #include "control.h"
 #include "image_transfer.h"
 
-#define MAIN_CAMERA_STREAM 1
+/* 2: vision driving + SPI preview; 1: stationary full-frame camera test; 0: PID test. */
+#define MAIN_CAMERA_STREAM 2
 
 #define PID_TEST_TARGET_MPS 0.50f
 
-#if MAIN_CAMERA_STREAM
+#if MAIN_CAMERA_STREAM == 1
 /* 当前为SPI图传联调入口，电机保持停止；设MAIN_CAMERA_STREAM=0可回到原速度测试。 */
 int main(void)
 {
@@ -52,15 +53,10 @@ int main(void)
     control_init();
     control_stop();
     image_transfer_init();
-    tft180_init();
-    tft180_show_string(0, 0, "SPI CAMERA");
-    tft180_show_string(0, 16, "188x120 MODE3");
     if (mt9v03x_init())
     {
-        tft180_show_string(0, 32, "CAM INIT FAIL");
         while (1) { /* 摄像头初始化失败，不发送假图。 */ }
     }
-    tft180_show_string(0, 32, "LIVE GRAY");
     while (1)
     {
         if (!image_transfer_frame_ready()) continue;
@@ -70,6 +66,14 @@ int main(void)
         system_delay_ms(IMAGE_TRANSFER_FRAME_GAP_MS);
         image_transfer_resume_capture();
     }
+}
+#elif MAIN_CAMERA_STREAM == 2
+/* The project excludes code/vision_main.c as a separate translation unit.
+   Include the single maintained copy here so this main selects the full program. */
+#include "../../code/vision_main.c"
+int main(void)
+{
+    return vision_run();
 }
 #else
 int main(void)

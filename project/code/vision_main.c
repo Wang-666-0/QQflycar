@@ -37,6 +37,7 @@
 #include "car_motor.h"
 #include "vision.h"
 #include "control.h"
+#include "image_transfer.h"
 
 // 基础速度和转向速度
 #define FLYCAR_BASE_SPEED_MPS    0.50f                              // 基础速度，单位 m/s
@@ -73,12 +74,15 @@
 #define FLYCAR_CAMERA_ROTATE_180  1                             // 摄像头倒装时将原始帧旋转 180° 后再识别
 #define FLYCAR_IMAGE_WIDTH      128                             // 显示摄像头缩略图的宽度
 #define FLYCAR_IMAGE_HEIGHT      80                             // 显示摄像头缩略图的高度
+#define FLYCAR_ENABLE_DISPLAY     0                             // 巡线默认关闭屏幕，只发送SPI图传
 
 /* 实车若为浅底深线，改成 VISION_LINE_DARK；图纸颜色不能代替实拍确认。 */
 #define FLYCAR_LINE_POLARITY VISION_LINE_BRIGHT
 
 static vision_context_t vision;                                              // 视觉处理上下文
-static uint8 display_image[FLYCAR_IMAGE_HEIGHT][FLYCAR_IMAGE_WIDTH];         // 用于显示摄像头缩略图的缓冲区
+#if FLYCAR_ENABLE_DISPLAY
+static uint8 display_image[FLYCAR_IMAGE_HEIGHT][FLYCAR_IMAGE_WIDTH];
+#endif
 static float last_steer_correction = 0.0f;                                   // 上一帧的视觉偏差修正量，单位 m/s
 static vision_feature_t last_steer_feature = VISION_LOST;                    // 上一帧的视觉结果特征类型
 static float last_base_speed = 0.0f;
@@ -101,6 +105,7 @@ static void clear_corner_recovery(void)
 }
 
 /* 只旋转屏幕缩略图，不修改摄像头 DMA 使用的原始帧。 */
+#if FLYCAR_ENABLE_DISPLAY
 static void show_camera_image(void)
 {
     uint16 x, y;
@@ -121,6 +126,7 @@ static void show_camera_image(void)
                            FLYCAR_IMAGE_WIDTH, FLYCAR_IMAGE_HEIGHT,
                            FLYCAR_IMAGE_WIDTH, FLYCAR_IMAGE_HEIGHT, 0);
 }
+#endif
 
 static void drive_from_vision(const vision_result_t *r)         // 根据视觉结果计算左右电机占空比并输出 PWM
 {
@@ -279,9 +285,12 @@ static void drive_from_vision(const vision_result_t *r)         // 根据视觉�
                        base - correction);
 }
 
-int main(void)
+int vision_run(void)
 {
+#if FLYCAR_ENABLE_DISPLAY
     uint8 display_counter = FLYCAR_DISPLAY_DIV - 1;
+#endif
+    uint8 stream_counter = 0;
     /* MounRiver 工程只编译这个 main；原始 user/src/main.c 在 .cproject 中排除。 */
     clock_init(SYSTEM_CLOCK_120M);
     debug_init();
@@ -291,8 +300,12 @@ int main(void)
     gpio_init(B12, GPI, GPIO_HIGH, GPI_PULL_UP);
     gpio_init(D8,  GPI, GPIO_HIGH, GPI_PULL_UP);
     mt9v03x_init();
+#if FLYCAR_ENABLE_DISPLAY
     tft180_init();
+#endif
     car_encoder_init();
+
+    image_transfer_running_init();
 
     pit_ms_init(TIM6_PIT, 1);                                    // 1 ms 定时器，定时采样编码器速度
 
@@ -303,6 +316,7 @@ int main(void)
     vision_set_ring_perimeter(&vision, FLYCAR_RING_PERIMETER_COUNTS);          // 用实测行驶距离判断绕够一圈，防止视觉误数拐角提前出环
     /* 岔路首圈跟随连续可见的分支，第二圈自动选择相反方向。 */
 
+#if FLYCAR_ENABLE_DISPLAY
     tft180_show_string(0, 80, "L m/s:");                         // 显示左轮速度
     tft180_show_string(0, 96, "R m/s:");                         // 显示右轮速度
     tft180_show_string(0, 112, "E:");                            // 显示视觉结果的偏差值
@@ -312,6 +326,7 @@ int main(void)
     tft180_show_string(0, 144, "F");                             // 显示视觉结果的特征类型
     tft180_show_string(32, 144, "C");                            // 显示视觉结果的置信度
     tft180_show_string(80, 144, "T");                            // 显示直角丢线续转帧数
+#endif
 
     uint8 motor_enabled = 0;  // 上电默认关闭电机使能
     while (1)
@@ -341,6 +356,7 @@ int main(void)
             }
         }
 
+        image_transfer_running_poll();
         if (!mt9v03x_finish_flag) continue;                 // 等待摄像头采集完成
         mt9v03x_finish_flag = 0;
         vision_update_odometry(&vision,
@@ -348,6 +364,12 @@ int main(void)
                                encoder_get_count(TIM4_ENCOEDER));
         vision_process(&vision, &mt9v03x_image[0][0],
                        MT9V03X_W, MT9V03X_H, MT9V03X_W);
+        /* 每隔若干视觉帧请求一张快照；传输忙时丢弃图传请求，巡线优先。 */
+        if (++stream_counter >= 8)
+        {
+            stream_counter = 0;
+            image_transfer_request_snapshot();
+        }
         if (motor_enabled)
         {
             drive_from_vision(&vision.result);
@@ -362,6 +384,7 @@ int main(void)
             control_stop();
         }
 
+#if FLYCAR_ENABLE_DISPLAY
         /* 竖屏 128x160；每四帧刷新一次，避免拖慢追线。 */
         if (++display_counter >= FLYCAR_DISPLAY_DIV)
         {
@@ -380,5 +403,6 @@ int main(void)
             /* 显示期间若又完成一帧，保留 finish_flag 让下一轮立即处理。
                一轮开始已清过标志，这里再次清零会丢掉刚到达的新帧。 */
         }
+#endif
     }
 }

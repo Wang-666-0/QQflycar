@@ -3,6 +3,7 @@
 
 static uint8 captured[MT9V03X_W * MT9V03X_H + 8];
 static uint8 source[MT9V03X_H][MT9V03X_W + 4];
+uint8 mt9v03x_image[MT9V03X_H][MT9V03X_W];
 static uint32 length, low_count, high_count, errors;
 static uint8 selected;
 volatile uint8 mt9v03x_finish_flag;
@@ -91,5 +92,24 @@ int main(void)
     image_transfer_resume_capture();
     if (image_transfer_frame_ready() || mt9v03x_finish_flag ||
         !(test_dvp.CR0 & RB_DVP_ENABLE)) return __LINE__;
+    /* 巡线模式：无请求不暂停采集；请求后取得快照并分块输出，单个CS包。 */
+    image_transfer_running_init();
+    image_transfer_frame_done();
+    if (image_transfer_frame_ready() || !(test_dvp.CR0 & RB_DVP_ENABLE)) return __LINE__;
+    for (y = 0; y < MT9V03X_H; ++y)
+        for (x = 0; x < MT9V03X_W; ++x)
+            mt9v03x_image[y][x] = (uint8)(x * 11u + y * 17u);
+    image_transfer_request_snapshot();
+    image_transfer_frame_done();
+    length = low_count = high_count = 0;
+    for (y = 0; y < 100 && image_transfer_running_active(); ++y)
+        image_transfer_running_poll();
+    if (errors || image_transfer_running_active() || length != 94u * 60u + 8u ||
+        low_count != 1 || high_count != 1 || captured[3] != 94 || captured[5] != 60 ||
+        !(test_dvp.CR0 & RB_DVP_ENABLE)) return __LINE__;
+    for (y = 0; y < 60; ++y)
+        for (x = 0; x < 94; ++x)
+            if (captured[6u + (uint32)y * 94u + x] !=
+                mt9v03x_image[119u - y * 2u][187u - x * 2u]) return __LINE__;
     return 0;
 }

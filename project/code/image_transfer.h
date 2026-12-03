@@ -18,5 +18,10 @@ uint8 image_transfer_frame_ready(void);
 uint8 image_transfer_send_gray(const uint8 *gray, uint16 width,
                                uint16 height, uint16 stride, uint8 rotate_180);
 void image_transfer_resume_capture(void);
+/* 巡线模式：只在申请快照时暂停采集，缩小到94x60后立即恢复。 */
+void image_transfer_running_init(void);
+void image_transfer_request_snapshot(void);
+uint8 image_transfer_running_active(void);
+void image_transfer_running_poll(void);
 
 #endif
