@@ -46,6 +46,29 @@ int main(void)
 
     clock_init(SYSTEM_CLOCK_120M);
     debug_init();
+    gpio_init(B0, GPO, GPIO_HIGH, GPO_PUSH_PULL);
+    spi_init(SPI_1, SPI_MODE3, 1000000,
+            SPI1_MAP1_SCK_B3, SPI1_MAP1_MOSI_B5,
+            SPI_MISO_NULL, PIN_NULL);
+
+{
+    static const uint8 pico_test_frame[] = {
+        0xAA, 0x55, 0x00, 0x04, 0x00, 0x04,
+        0,   0,   255, 255,
+        0,   0,   255, 255,
+        255, 255, 0,   0,
+        255, 255, 0,   0,
+        0x55, 0xAA
+    };
+
+    while (1)
+    {
+        gpio_low(B0);
+        spi_write_8bit_array(SPI_1, pico_test_frame, sizeof(pico_test_frame));
+        gpio_high(B0);
+        system_delay_ms(250);
+    }
+}
 
     car_motor_init();
     control_init();

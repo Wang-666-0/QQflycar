@@ -90,7 +90,23 @@ int main(void)
 
     clear_frame();
     line(94, 119, 140, 0, 3);
+    vision_set_preview(&vision, 50);
     failed += check("bend", VISION_BEND, 1);
+    if (vision.result.preview_percent <= 50) ++failed;
+
+    clear_frame();
+    line(94, 119, 48, 0, 3);
+    vision_set_preview(&vision, 50);
+    failed += check("left preview", VISION_BEND, -1);
+    if (vision.result.preview_percent <= 50) ++failed;
+
+    /* 远处孤立的另一条白线不能触发增强前瞻。 */
+    clear_frame();
+    line(94, 119, 94, 65, 3);
+    line(140, 45, 140, 30, 3);
+    vision_set_preview(&vision, 50);
+    vision_process(&vision, &frame[0][0], W, H, W);
+    if (vision.result.preview_percent != 50) ++failed;
 
     /* 赛道视频中的折角含一段 45 度过渡线，而非单个横向直角白条。 */
     clear_frame();
@@ -186,10 +202,53 @@ int main(void)
     line(16, 60, 94, 60, 2);
     failed += check("widest left", VISION_TURN_LEFT, -1);
 
+    /* 同一个直角由远到近：转向量应逐步增加，短暂遮挡不能立刻回正。
+       新线出现后又必须解除锁定，避免直角后继续朝旧方向打舵。 */
+    clear_frame();
+    line(94, 119, 94, 45, 3);
+    line(94, 45, 172, 45, 3);
+    vision_process(&vision, &frame[0][0], W, H, W);
+    short_error = vision.result.error;
+    if (vision.result.feature != VISION_TURN_RIGHT || short_error <= 5)
+        ++failed;
+    empty_frame();
+    line(94, 119, 94, 70, 3);
+    line(94, 70, 172, 70, 3);
+    vision_process(&vision, &frame[0][0], W, H, W);
+    long_error = vision.result.error;
+    if (vision.result.feature != VISION_TURN_RIGHT ||
+        long_error <= short_error + 4) ++failed;
+    empty_frame();
+    line(94, 0, 94, 119, 3);
+    vision_process(&vision, &frame[0][0], W, H, W);
+    if (vision.result.feature != VISION_TURN_RIGHT ||
+        vision.result.error <= 5) ++failed;
+    for (i = 0; i < 3; ++i)
+    {
+        vision_process(&vision, &frame[0][0], W, H, W);
+    }
+    if (vision.result.feature != VISION_STRAIGHT ||
+        vision.result.error < -5 || vision.result.error > 5) ++failed;
+
+    clear_frame();
+    line(94, 119, 94, 70, 3);
+    line(94, 70, 16, 70, 3);
+    vision_process(&vision, &frame[0][0], W, H, W);
+    if (vision.result.feature != VISION_TURN_LEFT ||
+        vision.result.error >= -12) ++failed;
+    empty_frame();
+    line(94, 0, 94, 119, 3);
+    line(3, 60, 184, 60, 3);
+    vision_process(&vision, &frame[0][0], W, H, W);
+    if (vision.result.feature != VISION_CROSS ||
+        vision.corner_side != 0) ++failed;
+
     clear_frame();
     line(94, 0, 94, 119, 3);
     line(3, 60, 184, 60, 3);
+    vision_set_preview(&vision, 50);
     failed += check("cross", VISION_CROSS, 0);
+    if (vision.result.preview_percent != 50) ++failed;
 
     clear_frame();
     line(100, 0, 100, 119, 3);
