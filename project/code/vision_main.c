@@ -40,9 +40,14 @@
 
 // 基础速度和转向速度
 #define FLYCAR_BASE_SPEED_MPS    0.50f                              // 基础速度，单位 m/s
-#define FLYCAR_TURN_SPEED_MPS    0.40f                              // 转弯时的基础速度，单位 m/s
-#define FLYCAR_BEND_SPEED_MPS    0.50f                              // 弯道时的基础速度，单位 m/s
-#define FLYCAR_RING_SPEED_MPS    0.50f                              // 环岛时的基础速度，单位 m/s
+#define FLYCAR_TURN_SPEED_MPS    0.32f                              // 直角先保证转弯时间，实车标定后再逐级提速
+#define FLYCAR_BEND_SPEED_MPS    0.38f                              // 普通弯道目标速度
+#define FLYCAR_RING_SPEED_MPS    0.35f                              // 入环/环内/出环目标速度
+#define FLYCAR_TIGHT_SPEED_MPS   0.28f                              // 连续反向弯或明显大横移时的速度上限
+#define FLYCAR_SHORT_VIEW_MPS    0.25f                              // 远线短或置信度下降时的速度上限
+#define FLYCAR_BASE_RISE_MPS     0.015f                             // 每处理帧允许增加的基础速度；实际加速度依赖帧率
+#define FLYCAR_STRAIGHT_FRAMES   3                                 // 连续稳定几帧后才恢复直道速度
+#define FLYCAR_LARGE_ERROR_PX   24                                 // 已明显偏离目标时先降速纠偏
 
 // 每偏移一个像素，改变多少左右轮目标速度
 #define FLYCAR_STEER_GAIN        0.0047f                            // 视觉偏差每像素对应的左右轮速度修正量，单位 m/s
@@ -64,7 +69,7 @@
 // 基础前瞻比例；普通弯道的连续远线会在此基础上自适应增加前瞻
 #define FLYCAR_MIN_CONFIDENCE    15                             // 视觉结果的置信度低于该值时，立即停车
 #define FLYCAR_PREVIEW_PERCENT   50                             // 基础前瞻百分比；普通弯道最多额外增加 15
-#define FLYCAR_DISPLAY_DIV        2                             // 每四帧刷新一次屏幕，减少单核图像显示造成的追线延迟
+#define FLYCAR_DISPLAY_DIV        4                             // 每四个处理帧刷新一次，减少显示阻塞
 #define FLYCAR_CAMERA_ROTATE_180  1                             // 摄像头倒装时将原始帧旋转 180° 后再识别
 #define FLYCAR_IMAGE_WIDTH      128                             // 显示摄像头缩略图的宽度
 #define FLYCAR_IMAGE_HEIGHT      80                             // 显示摄像头缩略图的高度
@@ -76,6 +81,8 @@ static vision_context_t vision;                                              // 
 static uint8 display_image[FLYCAR_IMAGE_HEIGHT][FLYCAR_IMAGE_WIDTH];         // 用于显示摄像头缩略图的缓冲区
 static float last_steer_correction = 0.0f;                                   // 上一帧的视觉偏差修正量，单位 m/s
 static vision_feature_t last_steer_feature = VISION_LOST;                    // 上一帧的视觉结果特征类型
+static float last_base_speed = 0.0f;
+static uint8 stable_straight_frames = 0;
 static int8_t corner_recovery_side = 0;                                      // 直角丢线续转的方向，-1 左侧，+1 右侧，0 无续转
 static uint8 corner_recent_frames = 0;                                       // 近几帧确实追到主线，限制稀疏直角的误触发
 static uint8 corner_recovery_frames = 0;                                     // 直角丢线续转的帧数，超过上限就停车，不让车盲走到下一个路口
@@ -123,6 +130,9 @@ static void drive_from_vision(const vision_result_t *r)         // 根据视觉�
     uint8 corner_now = r->feature == VISION_TURN_LEFT ||
                       r->feature == VISION_TURN_RIGHT;
 
+    /* 已看见新的弯向时，清掉旧直角的低可信续转资格。 */
+    if (r->turn_transition && !corner_now) clear_corner_recovery();
+
     /* 可信直角或近期主线后的稀疏单侧横臂可启动短时续转。 */
     if (!r->sparse_corner && r->feature != VISION_LOST &&
         r->confidence >= FLYCAR_MIN_CONFIDENCE)
@@ -158,6 +168,8 @@ static void drive_from_vision(const vision_result_t *r)         // 根据视觉�
             last_steer_correction = correction;
             last_steer_feature = corner_recovery_side < 0 ?
                                  VISION_TURN_LEFT : VISION_TURN_RIGHT;
+            last_base_speed = FLYCAR_CORNER_RECOVERY_SPEED;
+            stable_straight_frames = 0;
             control_set_target(FLYCAR_CORNER_RECOVERY_SPEED + correction,
                                FLYCAR_CORNER_RECOVERY_SPEED - correction);
             return;
@@ -166,6 +178,8 @@ static void drive_from_vision(const vision_result_t *r)         // 根据视觉�
         clear_corner_recovery();
         last_steer_correction = 0.0f;
         last_steer_feature = VISION_LOST;
+        last_base_speed = 0.0f;
+        stable_straight_frames = 0;
         control_stop();
         return;
     }
@@ -198,10 +212,37 @@ static void drive_from_vision(const vision_result_t *r)         // 根据视觉�
     {
         base = FLYCAR_BEND_SPEED_MPS;                                               // 弯道时的基础速度，单位 m/s
     }
+    else if (r->feature == VISION_CROSS || r->feature == VISION_FORK)
+    {
+        base = FLYCAR_BEND_SPEED_MPS;
+    }
     else
     {
         base = FLYCAR_BASE_SPEED_MPS;                                               // 基础速度，单位 m/s
     }
+
+    /* 第一弯尚未贴回白线时不急着加速；远处反向弯只预告减速。
+       这些量是图像趋势，不能当作实测道路曲率套用物理速度公式。 */
+    if (r->switchback || r->bend_strength >= 18 ||
+        error_px >= FLYCAR_LARGE_ERROR_PX || error_px <= -FLYCAR_LARGE_ERROR_PX)
+        if (base > FLYCAR_TIGHT_SPEED_MPS) base = FLYCAR_TIGHT_SPEED_MPS;
+    if (r->far_rows < 6 || r->confidence < 50)
+        if (base > FLYCAR_SHORT_VIEW_MPS) base = FLYCAR_SHORT_VIEW_MPS;
+    if (r->feature == VISION_STRAIGHT && r->confidence >= 70 &&
+        r->far_rows >= 6 && r->bend_strength <= 4 &&
+        error_px >= -5 && error_px <= 5 && !vision.last_ring_hint &&
+        vision.ring_phase == VISION_RING_IDLE)
+    {
+        if (stable_straight_frames < FLYCAR_STRAIGHT_FRAMES)
+            ++stable_straight_frames;
+    }
+    else stable_straight_frames = 0;
+    if (stable_straight_frames < FLYCAR_STRAIGHT_FRAMES &&
+        base > FLYCAR_BEND_SPEED_MPS) base = FLYCAR_BEND_SPEED_MPS;
+    /* 降速直接响应，加速逐帧缓升，避免路况标签闪回直道就突然冲出去。 */
+    if (base > last_base_speed + FLYCAR_BASE_RISE_MPS)
+        base = last_base_speed + FLYCAR_BASE_RISE_MPS;
+    last_base_speed = base;
 
     if (r->feature == VISION_STRAIGHT &&
         error_px >= -FLYCAR_STEER_DEADBAND_PX &&
@@ -222,7 +263,7 @@ static void drive_from_vision(const vision_result_t *r)         // 根据视觉�
         float slew = (r->feature == VISION_STRAIGHT &&
                       last_steer_feature == VISION_STRAIGHT) ?
                      FLYCAR_STEER_SLEW_MPS : FLYCAR_BEND_SLEW_MPS;
-        if (last_steer_feature != VISION_LOST)
+        if (last_steer_feature != VISION_LOST && !r->turn_transition)
         {
             if (correction > last_steer_correction + slew)
                 correction = last_steer_correction + slew;
@@ -316,6 +357,8 @@ int main(void)
             clear_corner_recovery();
             last_steer_correction = 0.0f;
             last_steer_feature = VISION_LOST;
+            last_base_speed = 0.0f;
+            stable_straight_frames = 0;
             control_stop();
         }
 
@@ -334,7 +377,8 @@ int main(void)
             tft180_show_int(8, 144, vision.result.feature, 1);                          // 显示视觉结果的特征类型
             tft180_show_uint(40, 144, vision.result.confidence, 3);                     // 显示视觉结果的置信度
             tft180_show_uint(96, 144, corner_recovery_frames, 2);                       // 显示直角丢线续转帧数
-            mt9v03x_finish_flag = 0;                                                    // 重置摄像头采集完成标志
+            /* 显示期间若又完成一帧，保留 finish_flag 让下一轮立即处理。
+               一轮开始已清过标志，这里再次清零会丢掉刚到达的新帧。 */
         }
     }
 }

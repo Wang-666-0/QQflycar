@@ -58,6 +58,10 @@ typedef struct
     uint8_t confidence;        /* 下方 3/4 视野的有效扫描行占比，范围 0～100 */
     uint8_t valid_rows;
     uint8_t sparse_corner;     /* 近处白线入车底，仅远处单侧横臂支持短时直角续转 */
+    uint8_t far_rows;          /* 远区有效行数；短视野时用于降低视觉速度目标 */
+    uint8_t bend_strength;     /* 相邻近/中/远区最大横移，像素量，不是物理曲率 */
+    uint8_t switchback;        /* 中段与远段明显反向：先跟当前弯，并预告下一弯减速 */
+    uint8_t turn_transition;   /* 已解除旧直角或确认反向新目标，避免旧误差继续拖住 */
     vision_feature_t feature;
 } vision_result_t;
 
@@ -95,6 +99,7 @@ typedef struct
     uint16_t ring_frames;
     int8_t ring_entry_side;
     uint8_t ring_exit_seen;
+    uint8_t ring_exit_confirmed; /* 已选中的远区线确实朝出口侧延伸，才允许结束出环 */
     uint8_t ring_entry_revisited; /* 绕行后再次见到入口支线，允许寻找对侧出口 */
     uint8_t ring_branch_active;   /* 同一连接点连续出现在多帧时只计一次 */
     uint32_t distance_counts;  /* 前进路程累计：左轮反向、右轮正向的有符号平均 */

@@ -36,6 +36,7 @@
 #include "zf_common_headfile.h"
 #include "control.h"
 #include "car_encoder.h"
+#include "image_transfer.h"
 void NMI_Handler(void)       __attribute__((interrupt()));
 void HardFault_Handler(void) __attribute__((interrupt()));
 
@@ -154,8 +155,9 @@ void DVP_IRQHandler(void)
 {
     if (DVP->IFR & RB_DVP_IF_FRM_DONE)
     {
+        image_transfer_frame_done();
         camera_dvp_handler();
-        DVP->IFR &= ~RB_DVP_IF_FRM_DONE;
+        DVP->IFR = RB_DVP_IF_FRM_DONE; /* W1C: write 1 to acknowledge frame completion. */
     }
 }
 void EXTI0_IRQHandler(void)

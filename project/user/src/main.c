@@ -36,9 +36,42 @@
 #include "car_encoder.h"
 #include "car_motor.h"
 #include "control.h"
+#include "image_transfer.h"
+
+#define MAIN_CAMERA_STREAM 1
 
 #define PID_TEST_TARGET_MPS 0.50f
 
+#if MAIN_CAMERA_STREAM
+/* 当前为SPI图传联调入口，电机保持停止；设MAIN_CAMERA_STREAM=0可回到原速度测试。 */
+int main(void)
+{
+    clock_init(SYSTEM_CLOCK_120M);
+    debug_init();
+    car_motor_init();
+    control_init();
+    control_stop();
+    image_transfer_init();
+    tft180_init();
+    tft180_show_string(0, 0, "SPI CAMERA");
+    tft180_show_string(0, 16, "188x120 MODE3");
+    if (mt9v03x_init())
+    {
+        tft180_show_string(0, 32, "CAM INIT FAIL");
+        while (1) { /* 摄像头初始化失败，不发送假图。 */ }
+    }
+    tft180_show_string(0, 32, "LIVE GRAY");
+    while (1)
+    {
+        if (!image_transfer_frame_ready()) continue;
+        image_transfer_send_gray(&mt9v03x_image[0][0],
+            MT9V03X_W, MT9V03X_H, MT9V03X_W, IMAGE_TRANSFER_ROTATE_180);
+        /* 1MHz整幅发送约180ms。只用于图传联调，不能直接塞进高速巡线循环。 */
+        system_delay_ms(IMAGE_TRANSFER_FRAME_GAP_MS);
+        image_transfer_resume_capture();
+    }
+}
+#else
 int main(void)
 {
     uint8 start_ready = 0;
@@ -46,30 +79,6 @@ int main(void)
 
     clock_init(SYSTEM_CLOCK_120M);
     debug_init();
-    gpio_init(B0, GPO, GPIO_HIGH, GPO_PUSH_PULL);
-    spi_init(SPI_1, SPI_MODE3, 1000000,
-            SPI1_MAP1_SCK_B3, SPI1_MAP1_MOSI_B5,
-            SPI_MISO_NULL, PIN_NULL);
-
-{
-    static const uint8 pico_test_frame[] = {
-        0xAA, 0x55, 0x00, 0x04, 0x00, 0x04,
-        0,   0,   255, 255,
-        0,   0,   255, 255,
-        255, 255, 0,   0,
-        255, 255, 0,   0,
-        0x55, 0xAA
-    };
-
-    while (1)
-    {
-        gpio_low(B0);
-        spi_write_8bit_array(SPI_1, pico_test_frame, sizeof(pico_test_frame));
-        gpio_high(B0);
-        system_delay_ms(250);
-    }
-}
-
     car_motor_init();
     control_init();
     tft180_init();
@@ -139,3 +148,5 @@ int main(void)
         system_delay_ms(10);
     }
 }
+
+#endif
