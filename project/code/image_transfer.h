@@ -22,6 +22,7 @@ void image_transfer_resume_capture(void);
 void image_transfer_running_init(void);
 void image_transfer_request_snapshot(void);
 uint8 image_transfer_running_active(void);
+/* 等主循环清除摄像头完成标志后再启动新快照的发送。 */
 void image_transfer_running_poll(void);
 
 #endif

@@ -1,8 +1,8 @@
 #include "control.h"
 #include "car_motor.h"
 #include "car_encoder.h"
-// 初步调试时，限制控制器的最大 PWM
-#define CONTROL_PWM_MAX 10000.0f
+#include <math.h>
+#define CONTROL_PWM_MAX ((float)PWM_DUTY_MAX)
 // 目标速度限制在 0～1 m/s，避免调试阶段过快
 #define CONTROL_TARGET_MAX_MPS 1.0f
 
@@ -20,8 +20,6 @@ typedef struct
     float kd;             // 微分系数
 
     volatile float integral;                                // 累计误差
-    volatile float last_error;                              // 上一次的速度误差
-    volatile float output_pwm;                              // 计算得到的 PWM
     volatile float last_measured_mps;                       // 上一次实测速度
     volatile float d_filtered;                              // 滤波后的速度变化率
     volatile uint8 d_ready;                                 // 是否已有上一拍测量
@@ -33,11 +31,195 @@ typedef struct
 static speed_pid_t left_pid;
 static speed_pid_t right_pid;
 
+#define TURN_PERIOD_MS   10u
+#define TURN_DT_S        (CONTROL_DT_S * TURN_PERIOD_MS)
+#define TURN_KP          0.0200f    // (m/s)/deg
+#define TURN_KI          0.0082f    // (m/s)/(deg*s)
+#define TURN_KD          0.00015f   // (m/s)/(deg/s)
+#define TURN_TOL_DEG     3.0f
+#define TURN_STOP_DPS    5.0f
+
+/* 视觉连续跟踪每 10 ms 平滑更新，不改变独立原地转向的参数。 */
+#define HEADING_FORWARD_STEP_MPS 0.030f
+#define HEADING_STEER_STEP_MPS   0.045f
+#define HEADING_DEADBAND_DEG     0.5f
+#define HEADING_COMMAND_AGE_MS  150u
+
+static volatile control_turn_state_t turn_state;
+static volatile float turn_angle_deg;
+static float turn_target_deg;
+static float turn_deg_per_mps_sample;
+static float turn_integral_deg_s;
+static float turn_last_angle_deg;
+static uint8 turn_ticks;
+
+static uint8 heading_active;
+static uint16 heading_age_ms;
+static float heading_target_mps;
+static float heading_min_wheel_mps;
+static float heading_forward_mps;
+static float heading_correction_mps;
+
+void control_turn_start(float target_deg, float track_m)
+{
+    if (!isfinite(track_m) || track_m <= 0.0f || !isfinite(target_deg))
+    {
+        return;
+    }
+
+    uint32 irq_token = interrupt_global_disable();
+    if (turn_state != CONTROL_TURN_RUNNING || heading_active)
+    {
+        heading_active = 0;
+        turn_angle_deg = 0.0f;
+        turn_target_deg = target_deg;
+        turn_deg_per_mps_sample = CONTROL_DT_S * 57.29578f / track_m;
+        turn_integral_deg_s = 0.0f;
+        turn_last_angle_deg = 0.0f;
+        turn_ticks = 0;
+        left_pid.target_mps = 0.0f;
+        right_pid.target_mps = 0.0f;
+        turn_state = CONTROL_TURN_RUNNING;
+    }
+    interrupt_global_enable(irq_token);
+}
+
+control_turn_state_t control_turn_read(float *angle_deg)
+{
+    uint32 irq_token = interrupt_global_disable();
+    *angle_deg = turn_angle_deg;
+    control_turn_state_t state = turn_state;
+    interrupt_global_enable(irq_token);
+    return state;
+}
+
+static float clamp_speed(float value, float minimum, float maximum)
+{
+    return fminf(fmaxf(value, minimum), maximum);
+}
+
+static float turn_correction(float error_deg, float yaw_rate_dps,
+                             float min_mps, float max_mps)
+{
+    float pd_mps = TURN_KP * error_deg - TURN_KD * yaw_rate_dps;
+    float integral = turn_integral_deg_s + error_deg * TURN_DT_S;
+    float requested = pd_mps + TURN_KI * integral;
+
+    if (!((requested > max_mps && error_deg > 0.0f) ||
+          (requested < min_mps && error_deg < 0.0f)))
+    {
+        turn_integral_deg_s = integral;
+    }
+    return clamp_speed(pd_mps + TURN_KI * turn_integral_deg_s, min_mps, max_mps);
+}
+
+void control_drive_heading(float target_deg, float forward_mps,
+                           float min_wheel_mps, float track_m)
+{
+    if (!(track_m > 0.0f) || !isfinite(track_m) || !isfinite(target_deg) ||
+        !isfinite(forward_mps) || !isfinite(min_wheel_mps))
+    {
+        return;
+    }
+
+    forward_mps = clamp_speed(forward_mps, 0.0f, CONTROL_TARGET_MAX_MPS);
+    min_wheel_mps = clamp_speed(min_wheel_mps, -CONTROL_TARGET_MAX_MPS, 0.0f);
+    float degrees_per_sample = CONTROL_DT_S * 57.29578f / track_m;
+
+    uint32 irq_token = interrupt_global_disable();
+    if (!heading_active)
+    {
+        heading_forward_mps = clamp_speed((left_pid.target_mps + right_pid.target_mps) * 0.5f,
+                                          0.0f, CONTROL_TARGET_MAX_MPS);
+        heading_correction_mps = (right_pid.target_mps - left_pid.target_mps) * 0.5f;
+        turn_integral_deg_s = 0.0f;
+        turn_last_angle_deg = turn_angle_deg;
+        turn_ticks = 0;
+    }
+    turn_deg_per_mps_sample = degrees_per_sample;
+    turn_target_deg = target_deg;
+    heading_target_mps = forward_mps;
+    heading_min_wheel_mps = min_wheel_mps;
+    heading_age_ms = 0;
+    heading_active = 1;
+    turn_state = CONTROL_TURN_RUNNING;
+    interrupt_global_enable(irq_token);
+}
+
+static void rolling_heading_update(float error_deg, float yaw_rate_dps)
+{
+    heading_forward_mps += clamp_speed(heading_target_mps - heading_forward_mps,
+                                       -HEADING_FORWARD_STEP_MPS, HEADING_FORWARD_STEP_MPS);
+
+    /* 在两只轮子可实现的目标范围内保留车身前进分量。 */
+    float available = fminf(CONTROL_TARGET_MAX_MPS - heading_forward_mps,
+                            heading_forward_mps - heading_min_wheel_mps);
+    float lower = clamp_speed(heading_correction_mps - HEADING_STEER_STEP_MPS, -available, available);
+    float upper = clamp_speed(heading_correction_mps + HEADING_STEER_STEP_MPS, -available, available);
+    if (fabsf(error_deg) <= HEADING_DEADBAND_DEG)
+    {
+        turn_integral_deg_s = 0.0f;
+        error_deg = 0.0f;
+    }
+    heading_correction_mps = turn_correction(error_deg, yaw_rate_dps, lower, upper);
+    left_pid.target_mps = heading_forward_mps - heading_correction_mps;
+    right_pid.target_mps = heading_forward_mps + heading_correction_mps;
+}
+
+static void turn_update_1ms(void)
+{
+    if (turn_state != CONTROL_TURN_RUNNING)
+    {
+        return;
+    }
+
+    if (heading_active && ++heading_age_ms >= HEADING_COMMAND_AGE_MS)
+    {
+        heading_active = 0;
+        turn_state = CONTROL_TURN_IDLE;
+        left_pid.target_mps = 0.0f;
+        right_pid.target_mps = 0.0f;
+        return;
+    }
+
+    turn_angle_deg += (car_speed_right_mps - car_speed_left_mps) * turn_deg_per_mps_sample;
+    if (++turn_ticks < TURN_PERIOD_MS)
+    {
+        return;
+    }
+    turn_ticks = 0;
+
+    float angle_deg = turn_angle_deg;
+    float error_deg = turn_target_deg - angle_deg;
+    float yaw_rate_dps = (angle_deg - turn_last_angle_deg) / TURN_DT_S;
+    turn_last_angle_deg = angle_deg;
+    if (heading_active)
+    {
+        rolling_heading_update(error_deg, yaw_rate_dps);
+        return;
+    }
+
+    float speed_mps = 0.0f;
+    if (fabsf(error_deg) <= TURN_TOL_DEG)
+    {
+        turn_integral_deg_s = 0.0f;
+        if (fabsf(yaw_rate_dps) <= TURN_STOP_DPS)
+        {
+            turn_state = CONTROL_TURN_DONE;
+        }
+    }
+    else
+    {
+        speed_mps = turn_correction(error_deg, yaw_rate_dps, -INFINITY, INFINITY);
+    }
+
+    left_pid.target_mps = -speed_mps;
+    right_pid.target_mps = speed_mps;
+}
+
 static void speed_pid_reset_state(speed_pid_t *pid)// 重置控制器状态
 {
     pid->integral = 0.0f;
-    pid->last_error = 0.0f;
-    pid->output_pwm = 0.0f;
 
     pid->last_measured_mps = 0.0f;
     pid->d_filtered = 0.0f;
@@ -46,9 +228,11 @@ static void speed_pid_reset_state(speed_pid_t *pid)// 重置控制器状态
 
 void control_init(void)// 初始化控制器，设置 PID 参数
 {
+    turn_state = CONTROL_TURN_IDLE;
+    heading_active = 0;
+    turn_angle_deg = 0.0f;
     left_pid.target_mps = 0.0f;
 
-    // 先全部设为 0，后面从 Kp 开始调试
     left_pid.kp = 24000.0f;
     left_pid.ki = 1875.0f;
     left_pid.kd = 10.0f;
@@ -115,7 +299,6 @@ static float speed_pid_calculate(
     }
     error = target - measured_mps;
 
-
     p_term = pid->kp * error;
 
     // 首次启动只记录当前速度，避免产生虚假的微分冲击
@@ -166,9 +349,6 @@ static float speed_pid_calculate(
         output = CONTROL_PWM_MAX;
     }
 
-    pid->last_error = error;
-    pid->output_pwm = output;
-
     return output;
 }
 
@@ -178,6 +358,7 @@ void control_update_1ms(void)
     float left_pwm;
     float right_pwm;
 
+    turn_update_1ms();
     left_pwm = speed_pid_calculate(&left_pid, car_speed_left_mps, E11, 1);
     right_pwm = speed_pid_calculate(&right_pid, car_speed_right_mps, E13, 0);
 
@@ -206,6 +387,8 @@ void control_set_target(float left_mps, float right_mps)
     // 短暂关闭中断，成对修改左右目标
     irq_token = interrupt_global_disable();
 
+    turn_state = CONTROL_TURN_IDLE;
+    heading_active = 0;
     left_pid.target_mps = left_mps;
     right_pid.target_mps = right_mps;
 
@@ -219,6 +402,8 @@ void control_stop(void)
 
     irq_token = interrupt_global_disable();
 
+    turn_state = CONTROL_TURN_IDLE;
+    heading_active = 0;
     left_pid.target_mps = 0.0f;
     right_pid.target_mps = 0.0f;
 

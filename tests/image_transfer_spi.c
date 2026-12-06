@@ -102,6 +102,12 @@ int main(void)
     image_transfer_request_snapshot();
     image_transfer_frame_done();
     length = low_count = high_count = 0;
+    mt9v03x_finish_flag = 1;
+    image_transfer_running_poll();
+    if (!mt9v03x_finish_flag || !image_transfer_frame_ready() ||
+        (test_dvp.CR0 & RB_DVP_ENABLE) || length || low_count || high_count)
+        return __LINE__;
+    mt9v03x_finish_flag = 0;
     for (y = 0; y < 100 && image_transfer_running_active(); ++y)
         image_transfer_running_poll();
     if (errors || image_transfer_running_active() || length != 94u * 60u + 8u ||

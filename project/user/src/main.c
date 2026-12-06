@@ -37,8 +37,9 @@
 #include "car_motor.h"
 #include "control.h"
 #include "image_transfer.h"
+#include "vision_drive.h"
 
-/* 2: vision driving + SPI preview; 1: stationary full-frame camera test; 0: PID test. */
+/* 2：实车巡线和 SPI 预览；1：停车全帧测试；0：独立轮速 PID 测试。 */
 #define MAIN_CAMERA_STREAM 2
 
 #define PID_TEST_TARGET_MPS 0.50f
@@ -68,13 +69,32 @@ int main(void)
     }
 }
 #elif MAIN_CAMERA_STREAM == 2
-/* The project excludes code/vision_main.c as a separate translation unit.
-   Include the single maintained copy here so this main selects the full program. */
-#include "../../code/vision_main.c"
+#define MAIN_PREVIEW_DIV 6   // 每六个视觉帧申请一次图传快照
+
 int main(void)
 {
-    return vision_run();
+    uint8 preview_counter = 0;
+
+    if (!vision_drive_init())
+    {
+        while (1) { /* 摄像头初始化失败，保持电机停止。 */ }
+    }
+    image_transfer_running_init();
+
+    while (1)
+    {
+        /* 先处理按键和视觉，再让 SPI 发送一小块，缩短主循环的阻塞时间。 */
+        if (vision_drive_poll() && preview_counter < MAIN_PREVIEW_DIV)
+            ++preview_counter;
+        if (preview_counter == MAIN_PREVIEW_DIV && !image_transfer_running_active())
+        {
+            image_transfer_request_snapshot();
+            preview_counter = 0;
+        }
+        image_transfer_running_poll();
+    }
 }
+
 #else
 int main(void)
 {

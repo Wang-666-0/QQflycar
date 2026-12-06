@@ -104,7 +104,8 @@ void image_transfer_running_poll(void)
     uint32 remaining, length;
     uint16 x, y;
     if (!running_mode) return;
-    if (frame_ready && !stream_active)
+    /* 先让巡线主循环处理完整帧，再复制缩略图并恢复采集。 */
+    if (frame_ready && !stream_active && !mt9v03x_finish_flag)
     {
         for (y = 0; y < H; ++y)
             for (x = 0; x < W; ++x)

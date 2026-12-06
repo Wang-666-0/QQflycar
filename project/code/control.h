@@ -1,9 +1,22 @@
 #ifndef CONTROL_H
 #define CONTROL_H
 
-void control_init(void);// ³õÊ¼»¯¿ØÖÆÆ÷
-void control_set_target(float left_mps, float right_mps);// ÉèÖÃÄ¿±êËÙ¶È£¬µ¥Î» m/s
-void control_stop(void);// Í£Ö¹¿ØÖÆÆ÷
-void control_update_1ms(void);// 1 ms ¶¨Ê±¸üÐÂ¿ØÖÆÆ÷£¬¼ÆËãÊä³öÕ¼¿Õ±È
+void control_init(void);// ï¿½ï¿½Ê¼ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+void control_set_target(float left_mps, float right_mps);// ï¿½ï¿½ï¿½ï¿½Ä¿ï¿½ï¿½ï¿½Ù¶È£ï¿½ï¿½ï¿½Î» m/s
+void control_stop(void);// Í£Ö¹ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+void control_update_1ms(void);// 1 ms ï¿½ï¿½Ê±ï¿½ï¿½ï¿½Â¿ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Õ¼ï¿½Õ±ï¿½
+
+typedef enum
+{
+    CONTROL_TURN_IDLE = 0,
+    CONTROL_TURN_RUNNING,
+    CONTROL_TURN_DONE
+} control_turn_state_t;
+
+void control_turn_start(float target_deg, float track_m);
+control_turn_state_t control_turn_read(float *angle_deg);
+// Update the absolute encoder heading target on each camera frame.
+void control_drive_heading(float target_deg, float forward_mps,
+                           float min_wheel_mps, float track_m);
 
 #endif

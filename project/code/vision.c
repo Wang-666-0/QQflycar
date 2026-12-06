@@ -351,7 +351,7 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
     int near_split_rows = 0;
     int valid_rows = 0, roi_valid_rows = 0;
     int target, error, fork_side, retry = 0, corner_released = 0;
-    int preview_lead = 0;
+    int preview_lead = 0, corner_entry_x = -1;
     int near_x, mid_x, far_x, preview, mid_direction, far_direction;
 
     if (!ctx) return;
@@ -688,6 +688,7 @@ track_rows:
                  right_arm > left_arm + 12)
         {
             r->feature = VISION_TURN_RIGHT;
+            corner_entry_x = x;
             target = x + (wide_right - x) *
                      clamp_i((wide_y - h / 4) * 100 / (h / 2), 20, 100) / 250;/*改前瞻*/
         }
@@ -695,6 +696,7 @@ track_rows:
                  left_arm > right_arm + 12)
         {
             r->feature = VISION_TURN_LEFT;
+            corner_entry_x = x;
             target = x + (wide_left - x) *
                      clamp_i((wide_y - h / 4) * 100 / (h / 2), 20, 100) / 250;
         }
@@ -826,6 +828,17 @@ track_rows:
         for (y = h / 4; y < h / 2; ++y)
             if (r->valid[y]) { target = r->center[y]; break; }
         r->preview_percent = 100;
+    }
+
+    /* 只有本帧与入口主线相连的单侧横臂才发布角度目标。
+       环岛、岔路和沿用上一帧方向的暂态仍使用原来的判线结果。 */
+    if (corner_entry_x >= 0 && ctx->ring_phase == VISION_RING_IDLE && !hint &&
+        near_split_rows <= 2 && symmetric_split_rows < BRANCH_ROWS_MIN &&
+        (r->feature == VISION_TURN_LEFT || r->feature == VISION_TURN_RIGHT))
+    {
+        r->corner_angle_deg = r->feature == VISION_TURN_LEFT ? 90 : -90;
+        r->corner_row = (uint8_t)wide_y;
+        r->corner_entry_error = (int16_t)(corner_entry_x - w / 2);
     }
 
     r->preview_x = (int16_t)target;
