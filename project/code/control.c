@@ -35,15 +35,15 @@ static speed_pid_t right_pid;
 #define TURN_DT_S        (CONTROL_DT_S * TURN_PERIOD_MS)
 #define TURN_KP          0.0200f    // 0.50 m/s 基准比例系数，高速按前速线性补偿曲率
 #define TURN_KI          0.0082f    // 锁定角度过弯积分系数，(m/s)/(deg*s)
-#define TURN_KD          0.00025f   // 偏航角速度阻尼，抑制 0.70 m/s 直道与出弯摆动
+#define TURN_KD          0.00032f   // 偏航角速度阻尼，抑制 0.70 m/s 满速直道与出弯摆动
 #define TURN_TOL_DEG     3.0f
 #define TURN_STOP_DPS    5.0f
 #define TURN_REF_MPS     0.50f
 
-/* 视觉连续跟踪每 10 ms 平滑更新：加速柔和防打滑，制动与差速更快响应高速弯。 */
-#define HEADING_ACCEL_STEP_MPS   0.035f
-#define HEADING_DECEL_STEP_MPS   0.055f
-#define HEADING_STEER_STEP_MPS   0.068f
+/* 取消慢加速爬坡：10 ms 单拍直达 0.70 m/s，差速步长适配 0.70 m/s 平滑快速过弯。 */
+#define HEADING_ACCEL_STEP_MPS   0.350f
+#define HEADING_DECEL_STEP_MPS   0.350f
+#define HEADING_STEER_STEP_MPS   0.090f
 #define HEADING_DEADBAND_DEG     0.5f
 #define HEADING_COMMAND_AGE_MS  150u
 
@@ -56,6 +56,7 @@ static float turn_last_angle_deg;
 static uint8 turn_ticks;
 
 static uint8 heading_active;
+static uint8 heading_target_locked;
 static uint16 heading_age_ms;
 static float heading_target_mps;
 static float heading_min_wheel_mps;
@@ -141,14 +142,20 @@ void control_drive_heading(float target_deg, float forward_mps,
         heading_forward_mps = clamp_speed((left_pid.target_mps + right_pid.target_mps) * 0.5f,
                                           0.0f, CONTROL_TARGET_MAX_MPS);
         heading_correction_mps = (right_pid.target_mps - left_pid.target_mps) * 0.5f;
+        heading_target_locked = 0;
         turn_integral_deg_s = 0.0f;
         turn_last_angle_deg = turn_angle_deg;
         turn_ticks = 0;
     }
-    else if (fabsf(target_deg - turn_target_deg) > 0.05f || min_wheel_mps >= 0.0f)
+    else if (fabsf(target_deg - turn_target_deg) <= 0.01f)
+    {
+        heading_target_locked = 1;
+    }
+    else
     {
         /* 连续视觉巡线每帧刷新相对目标角，清空积分防止长弯/环岛累积幽灵偏置；
-           新进入锁定直角时也清零历史积分，仅在固定目标角过弯期间累积积分。 */
+           新进入锁定直角时也清零历史积分，仅在固定目标角保持期间累积积分。 */
+        heading_target_locked = 0;
         turn_integral_deg_s = 0.0f;
     }
     turn_deg_per_mps_sample = degrees_per_sample;
@@ -181,7 +188,7 @@ static void rolling_heading_update(float error_deg, float yaw_rate_dps)
     }
     /* 高于 0.50 m/s 时按前速线性放大航向比例增益，保持相同的几何转向曲率。 */
     kp_eff = TURN_KP * fmaxf(1.0f, heading_forward_mps / TURN_REF_MPS);
-    locked_corner_mode = (heading_min_wheel_mps < 0.0f);
+    locked_corner_mode = heading_target_locked;
     heading_correction_mps = turn_correction(error_deg, yaw_rate_dps,
                                              kp_eff, locked_corner_mode,
                                              lower, upper);

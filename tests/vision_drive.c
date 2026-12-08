@@ -44,39 +44,39 @@ int main(void)
     r.feature = VISION_STRAIGHT;
     r.confidence = 100;
     r.far_rows = 30;
-    for (i = 0; i < 50; ++i) drive_from_vision(&r, heading);
-    if (observed_forward < 0.69f) return __LINE__;
+    /* 第一帧直接拉满 0.70 m/s，取消慢加速爬坡。 */
+    drive_from_vision(&r, heading);
+    if (fabsf(observed_forward - 0.70f) > 0.001f) return __LINE__;
 
-    /* 已经在高速直道，看到反向连续弯必须立即减速。 */
+    /* 连续反向弯保持 0.70 m/s 满速，并及时输出渐进增强转向角。 */
     r.feature = VISION_BEND;
     r.error = 20;
     r.switchback = 1;
     r.bend_strength = 25;
     drive_from_vision(&r, heading);
-    if (observed_forward > 0.361f || observed_heading >= heading)
+    if (fabsf(observed_forward - 0.70f) > 0.001f || observed_heading >= heading)
         return __LINE__;
 
     /* 新的反向弯要及时改变航向目标。 */
     r.error = -30;
     r.turn_transition = 1;
     drive_from_vision(&r, heading);
-    if (observed_heading <= heading || corner_phase != CORNER_FOLLOW)
+    if (fabsf(observed_forward - 0.70f) > 0.001f ||
+        observed_heading <= heading || corner_phase != CORNER_FOLLOW)
         return __LINE__;
 
-    /* 刚出弯不能立刻恢复 0.70m/s；稳定后才逐步恢复。 */
+    /* 出弯同样直接保持 0.70 m/s，无爬坡迟滞。 */
     r.feature = VISION_STRAIGHT;
     r.error = 0;
     r.turn_transition = r.switchback = r.bend_strength = 0;
     drive_from_vision(&r, heading);
-    if (observed_forward > 0.39f) return __LINE__;
-    for (i = 0; i < 25; ++i) drive_from_vision(&r, heading);
-    if (observed_forward < 0.69f) return __LINE__;
+    if (fabsf(observed_forward - 0.70f) > 0.001f) return __LINE__;
 
-    /* 短视野和明显偏线分别限制速度，左右误差使用同一规则。 */
+    /* 短视野和明显偏线均保持 0.70 m/s 满速，大偏差比小偏差具有更高单位像素转向增益。 */
     r.confidence = 35;
     r.far_rows = 2;
     drive_from_vision(&r, heading);
-    if (observed_forward > 0.321f || stop_count) return __LINE__;
+    if (fabsf(observed_forward - 0.70f) > 0.001f || stop_count) return __LINE__;
     r.confidence = 100;
     r.far_rows = 30;
     for (i = -1; i <= 1; i += 2)
@@ -84,15 +84,15 @@ int main(void)
         r.error = i * 35;
         r.turn_transition = 1;
         drive_from_vision(&r, heading);
-        if (observed_forward > 0.361f ||
+        if (fabsf(observed_forward - 0.70f) > 0.001f ||
             (observed_heading - heading) * i >= 0.0f) return __LINE__;
     }
 
-    /* 环岛保持降速，不接收新的独立直角动作。 */
+    /* 环岛同样保持 0.70 m/s 满速，不接收新的独立直角动作。 */
     vision.ring_phase = VISION_RING_CIRCLE;
     r.error = r.turn_transition = 0;
-    for (i = 0; i < 25; ++i) drive_from_vision(&r, heading);
-    if (observed_forward > 0.461f) return __LINE__;
+    drive_from_vision(&r, heading);
+    if (fabsf(observed_forward - 0.70f) > 0.001f) return __LINE__;
     r = near_corner(1, FLYCAR_CORNER_ENTRY_ROW + 4);
     drive_from_vision(&r, heading);
     drive_from_vision(&r, heading);
@@ -110,9 +110,10 @@ int main(void)
         locked_heading = heading + side * 90.0f -
                          FLYCAR_STEER_DEG_PER_PX * r.corner_entry_error;
         if (corner_phase != CORNER_TURNING ||
+            fabsf(observed_forward - 0.70f) > 0.001f ||
             fabsf(observed_heading - locked_heading) > 0.001f ||
             (observed_heading - heading) * side <= 0.0f ||
-            observed_min_wheel >= 0.0f) return __LINE__;
+            observed_min_wheel != 0.0f) return __LINE__;
 
         /* 新横臂可以用于回接，先保留旧航向，再用两帧新入口确认。 */
         r = near_corner(-side, FLYCAR_CORNER_ENTRY_ROW + 4);
