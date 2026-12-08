@@ -92,10 +92,17 @@ int main(void)
     image_transfer_resume_capture();
     if (image_transfer_frame_ready() || mt9v03x_finish_flag ||
         !(test_dvp.CR0 & RB_DVP_ENABLE)) return __LINE__;
-    /* 巡线模式：无请求不暂停采集；请求后取得快照并分块输出，单个CS包。 */
+    /* 巡线模式：每帧结束暂停采集，等待视觉处理后恢复；无快照时不发送。 */
     image_transfer_running_init();
     image_transfer_frame_done();
-    if (image_transfer_frame_ready() || !(test_dvp.CR0 & RB_DVP_ENABLE)) return __LINE__;
+    mt9v03x_finish_flag = 1; /* 模拟摄像头中断回调。 */
+    image_transfer_running_poll();
+    if (!image_transfer_frame_ready() || (test_dvp.CR0 & RB_DVP_ENABLE)) return __LINE__;
+    mt9v03x_finish_flag = 0; /* 模拟视觉处理完成。 */
+    length = low_count = high_count = 0;
+    image_transfer_running_poll();
+    if (image_transfer_frame_ready() || !(test_dvp.CR0 & RB_DVP_ENABLE) ||
+        length || low_count || high_count) return __LINE__;
     for (y = 0; y < MT9V03X_H; ++y)
         for (x = 0; x < MT9V03X_W; ++x)
             mt9v03x_image[y][x] = (uint8)(x * 11u + y * 17u);
@@ -108,6 +115,14 @@ int main(void)
         (test_dvp.CR0 & RB_DVP_ENABLE) || length || low_count || high_count)
         return __LINE__;
     mt9v03x_finish_flag = 0;
+    image_transfer_running_poll(); /* 开始分块发送后收到一帧普通图像。 */
+    image_transfer_frame_done();
+    mt9v03x_finish_flag = 1;
+    image_transfer_running_poll();
+    if (!image_transfer_frame_ready() || (test_dvp.CR0 & RB_DVP_ENABLE)) return __LINE__;
+    mt9v03x_finish_flag = 0;
+    image_transfer_running_poll();
+    if (image_transfer_frame_ready() || !(test_dvp.CR0 & RB_DVP_ENABLE)) return __LINE__;
     for (y = 0; y < 100 && image_transfer_running_active(); ++y)
         image_transfer_running_poll();
     if (errors || image_transfer_running_active() || length != 94u * 60u + 8u ||

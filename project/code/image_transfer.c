@@ -4,6 +4,7 @@ static volatile uint8 stream_capture_enabled = 0;
 static volatile uint8 frame_ready = 0;
 static volatile uint8 running_mode = 0;
 static volatile uint8 snapshot_requested = 0;
+static volatile uint8 frame_needs_snapshot = 0;
 static uint8 snapshot[MT9V03X_H / 2][MT9V03X_W / 2];
 static uint32 stream_position = 0;
 static uint8 stream_active = 0;
@@ -18,15 +19,17 @@ void image_transfer_init(void)
     frame_ready = 0;
     running_mode = 0;
     snapshot_requested = 0;
+    frame_needs_snapshot = 0;
     stream_capture_enabled = 1;
 }
 
 void image_transfer_frame_done(void)
 {
-    if (!stream_capture_enabled || (running_mode && !snapshot_requested)) return;
-    /* 当前只有一个DMA图像缓冲区：完整帧到达后暂缓采集，
-       让SPI发送期间像素保持不变。中断只停采集并置标志，不发送图像。 */
+    if (!stream_capture_enabled) return;
+    /* 只有一个DMA缓冲区。每帧结束先暂停，直到巡线处理完该帧，
+       避免后续采集覆盖正在处理的图像；中断内不做复制或SPI发送。 */
     DVP->CR0 &= (uint8)~RB_DVP_ENABLE;
+    frame_needs_snapshot = snapshot_requested;
     snapshot_requested = 0;
     frame_ready = 1;
 }
@@ -74,6 +77,7 @@ void image_transfer_resume_capture(void)
     if (!stream_capture_enabled) return;
     mt9v03x_finish_flag = 0;
     frame_ready = 0;
+    frame_needs_snapshot = 0;
     DVP->CR0 |= RB_DVP_ENABLE;
 }
 
@@ -104,8 +108,11 @@ void image_transfer_running_poll(void)
     uint32 remaining, length;
     uint16 x, y;
     if (!running_mode) return;
-    /* 先让巡线主循环处理完整帧，再复制缩略图并恢复采集。 */
-    if (frame_ready && !stream_active && !mt9v03x_finish_flag)
+    /* 先让巡线处理完整帧；普通帧立即恢复，有请求时先复制快照。
+       即使上一张图传尚未发完，也要及时释放普通帧，不能让摄像头长期暂停。 */
+    if (frame_ready && !mt9v03x_finish_flag && !frame_needs_snapshot)
+        image_transfer_resume_capture();
+    if (frame_ready && !stream_active && !mt9v03x_finish_flag && frame_needs_snapshot)
     {
         for (y = 0; y < H; ++y)
             for (x = 0; x < W; ++x)

@@ -22,7 +22,7 @@
 #define FLYCAR_STEER_DEADBAND_PX      2
 #define FLYCAR_TRACK_M                0.1634f
 
-/* 以旋正后的完整图像为准，横臂行号越大越靠近车头。 */
+/* 以视觉处理后的图像为准；开启透视后须按标定后的画面重调行号。 */
 #define FLYCAR_CORNER_SLOW_ROW        (MT9V03X_H / 2)
 #define FLYCAR_CORNER_ENTRY_ROW       (2 * MT9V03X_H / 3)
 #define FLYCAR_CORNER_CONFIRM_FRAMES  2

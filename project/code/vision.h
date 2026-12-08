@@ -63,8 +63,8 @@ typedef struct
     uint8_t switchback;        /* 中段与远段明显反向：先跟当前弯，并预告下一弯减速 */
     uint8_t turn_transition;   /* 已解除旧直角或确认反向新目标，避免旧误差继续拖住 */
     int8_t corner_angle_deg;   /* 本帧确认的直角，+90 左转、-90 右转、0 无 */
-    uint8_t corner_row;        /* 旋正图像中的横臂行号，越大越靠近车头 */
-    int16_t corner_entry_error;/* 横臂下方入口主线的横向偏差，向右为正，单位像素 */
+    uint8_t corner_row;        /* 处理后图像中的横臂行号；透视开启时为透视图坐标 */
+    int16_t corner_entry_error;/* 处理后图像中的入口偏差，向右为正，单位像素 */
     vision_feature_t feature;
 } vision_result_t;
 

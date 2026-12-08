@@ -24,8 +24,8 @@
 #define PREVIEW_MIN_CONTIGUOUS_ROWS 8
 #define PREVIEW_TIP_ROWS     4
 
-/* 透视变换试验开关：按用户要求开启；当前矩阵尚未经本车标定。
-   须用本车旋转校正后的画面标定矩阵并静态验证，再低速试车。
+/* 透视变换试验开关：按用户要求开启。
+   当前矩阵根据94×60旋正图标定并换算到188×120，须静态验证后再低速试车。
    启用会额外占用约 2880 字节，逐像素浮点除法也可能影响处理帧率。 */
 #ifndef VISION_PERSPECTIVE_ENABLE
 #define VISION_PERSPECTIVE_ENABLE 1
@@ -33,11 +33,14 @@
 #endif
 
 #if VISION_PERSPECTIVE_ENABLE
-/* 输出坐标 -> 旋转校正后的输入坐标；这是用户提供的示例，不是本车标定值。 */
+/* 输出188×120 -> 旋正输入188×120。
+   RUBO逆矩阵的输入图为94×60、输出图为188×120；由于图传是对旋正
+   相机帧每隔2像素采样，故其矩阵前两行乘2、分母行保持不变。
+   方纸与车身中心的对齐尚未确认，必须核验中心及左右方向。 */
 static const float perspective_matrix[3][3] = {
-    {-0.0160975970f, 0.0193256189f, -2.040617595f},
-    { 0.0004352210f,-0.0003678654f, -0.703560644f},
-    { 0.0000111595f, 0.0001970185f, -0.031046429f}
+    {1.033720f, -0.289196f,  1.156782f},
+    {0.000000f,  0.781444f, -11.690892f},
+    {0.000000f, -0.003077f,  1.046027f}
 };
 static uint8_t perspective_mask[VISION_MAX_H][VISION_MASK_STRIDE];
 #endif
@@ -73,10 +76,12 @@ static int perspective_source(const float matrix[3][3], int x, int y,
                               int width, int height, int *source_x, int *source_y)
 {
     float denominator = matrix[2][0] * x + matrix[2][1] * y + matrix[2][2];
-    float sx, sy;
+    float inverse, sx, sy;
     if (!(denominator > 0.000001f || denominator < -0.000001f)) return 0;
-    sx = (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2]) / denominator;
-    sy = (matrix[1][0] * x + matrix[1][1] * y + matrix[1][2]) / denominator;
+    /* x、y共用一个分母：只求一次倒数，减少逐像素浮点除法。 */
+    inverse = 1.0f / denominator;
+    sx = (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2]) * inverse;
+    sy = (matrix[1][0] * x + matrix[1][1] * y + matrix[1][2]) * inverse;
     if (!(sx >= 0.0f && sx < width && sy >= 0.0f && sy < height)) return 0;
     *source_x = (int)sx;
     *source_y = (int)sy;
@@ -93,13 +98,34 @@ uint8_t vision_perspective_binary(const vision_result_t *r,
         return 0;
     memset(out, 0, VISION_MAX_H * VISION_MASK_STRIDE);
     for (y = 0; y < height; ++y)
+    {
+        /* 若分母不随x变化，一整行共用倒数；这是常见的水平对称标定矩阵。
+           其他矩阵使用逐点计算，不假设所有标定图都水平对称。 */
+        float denominator = matrix[2][1] * y + matrix[2][2];
+        int row_constant = matrix[2][0] == 0.0f;
+        float inverse = 0.0f;
+        if (row_constant)
+        {
+            if (!(denominator > 0.000001f || denominator < -0.000001f)) continue;
+            inverse = 1.0f / denominator;
+        }
         for (x = 0; x < width; ++x)
         {
             int source_x, source_y;
-            if (!perspective_source(matrix, x, y, width, height, &source_x, &source_y)) continue;
-            if (vision_binary_get(r, (uint16_t)source_x, (uint16_t)source_y))
+            if (row_constant)
+            {
+                float sx = (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2]) * inverse;
+                float sy = (matrix[1][0] * x + matrix[1][1] * y + matrix[1][2]) * inverse;
+                if (!(sx >= 0.0f && sx < width && sy >= 0.0f && sy < height)) continue;
+                source_x = (int)sx;
+                source_y = (int)sy;
+            }
+            else if (!perspective_source(matrix, x, y, width, height, &source_x, &source_y))
+                continue;
+            if ((r->mask[source_y][source_x >> 3] >> (source_x & 7)) & 1u)
                 out[y][x >> 3] |= (uint8_t)(1u << (x & 7));
         }
+    }
     return 1;
 }
 
@@ -962,18 +988,11 @@ track_rows:
         near_split_rows <= 2 && symmetric_split_rows < BRANCH_ROWS_MIN &&
         (r->feature == VISION_TURN_LEFT || r->feature == VISION_TURN_RIGHT))
     {
-        int camera_x = corner_entry_x, camera_y = wide_y;
-#if VISION_PERSPECTIVE_ENABLE
-        /* 电机的进弯行号和入口误差使用旋正后的相机坐标，不使用鸟瞰图坐标。
-           若折点无法映射到相机画面，不发布新的直角航向目标。 */
-        if (perspective_source(perspective_matrix, corner_entry_x, wide_y,
-                               w, h, &camera_x, &camera_y))
-#endif
-        {
+        /* 与 error 使用同一张处理后图像的坐标；关闭透视时就是旋正图坐标。
+           这两个量是像素位置/偏差，物理转角仍由控制层和编码器计算。 */
         r->corner_angle_deg = r->feature == VISION_TURN_LEFT ? 90 : -90;
-        r->corner_row = (uint8_t)camera_y;
-        r->corner_entry_error = (int16_t)(camera_x - w / 2);
-        }
+        r->corner_row = (uint8_t)wide_y;
+        r->corner_entry_error = (int16_t)(corner_entry_x - w / 2);
     }
 
     r->preview_x = (int16_t)target;

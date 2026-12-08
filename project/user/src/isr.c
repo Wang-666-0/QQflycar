@@ -157,7 +157,7 @@ void DVP_IRQHandler(void)
     {
         image_transfer_frame_done();
         camera_dvp_handler();
-        DVP->IFR &= (uint8)~RB_DVP_IF_FRM_DONE;; /* W1C: write 1 to acknowledge frame completion. */
+        DVP->IFR = RB_DVP_IF_FRM_DONE; /* W1C: write 1 to acknowledge frame completion. */
     }
 }
 void EXTI0_IRQHandler(void)
