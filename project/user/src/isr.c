@@ -1,28 +1,28 @@
 /*********************************************************************************************************************
 * CH32V307VCT6 Opensourec Library ����CH32V307VCT6 ��Դ�⣩��һ�����ڹٷ� SDK �ӿڵĵ�������Դ��
-* Copyright (c) 2022 SEEKFREE ��ɿƼ�
+* Copyright (c) 2022 SEEKFREE ��ɿƼ�?
 *
-* ���ļ���CH32V307VCT6 ��Դ���һ����
+* ���ļ���CH32V307VCT6 ��Դ���һ����?
 *
-* CH32V307VCT6 ��Դ�� ���������
-* �����Ը���������������ᷢ���� GPL��GNU General Public License���� GNUͨ�ù�������֤��������
-* �� GPL �ĵ�3�棨�� GPL3.0������ѡ��ģ��κκ����İ汾�����·�����/���޸���
+* CH32V307VCT6 ��Դ�� ���������?
+* �����Ը����������������?���� GPL��GNU General Public License���� GNUͨ�ù�������֤��������
+* �� GPL �ĵ�3�棨�� GPL3.0������ѡ��ģ��κκ����İ汾�����·�����?/���޸���
 *
-* ����Դ��ķ�����ϣ�����ܷ������ã�����δ�������κεı�֤
+* ����Դ��ķ�����ϣ�����ܷ������ã�����δ�������κεı��?
 * ����û�������������Ի��ʺ��ض���;�ı�֤
-* ����ϸ����μ� GPL
+* ����ϸ����μ�? GPL
 *
-* ��Ӧ�����յ�����Դ���ͬʱ�յ�һ�� GPL �ĸ���
+* ��Ӧ�����յ�����Դ����?ʱ�յ�һ�� GPL �ĸ���
 * ���û�У������<https://www.gnu.org/licenses/>
 *
 * ����ע����
 * ����Դ��ʹ�� GPL3.0 ��Դ����֤Э�� ������������Ϊ���İ汾
 * ��������Ӣ�İ��� libraries/doc �ļ����µ� GPL3_permission_statement.txt �ļ���
 * ����֤������ libraries �ļ����� �����ļ����µ� LICENSE �ļ�
-* ��ӭ��λʹ�ò����������� ���޸�����ʱ���뱣����ɿƼ��İ�Ȩ����������������
+* ��ӭ��λʹ�ò����������� ���޸�����ʱ���뱣����ɿƼ��İ��?����������������
 *
 * �ļ�����          isr
-* ��˾����          �ɶ���ɿƼ����޹�˾
+* ��˾����          �ɶ���ɿƼ����޹��?
 * �汾��Ϣ          �鿴 libraries/doc �ļ����� version �ļ� �汾˵��
 * ��������          MounRiver Studio V1.8.1
 * ����ƽ̨          CH32V307VCT6
@@ -101,9 +101,9 @@ void USART3_IRQHandler(void)
 {
     if(USART_GetITStatus(USART3, USART_IT_RXNE) != RESET)
     {
-#if DEBUG_UART_USE_INTERRUPT                                                    // ������� debug �����ж�
+#if DEBUG_UART_USE_INTERRUPT                                                    // �������? debug �����ж�
         debug_interrupr_handler();                                              // ���� debug ���ڽ��մ������� ���ݻᱻ debug ���λ�������ȡ
-#endif                                                                          // ����޸��� DEBUG_UART_INDEX ����δ�����Ҫ�ŵ���Ӧ�Ĵ����ж�ȥ
+#endif                                                                          // ����޸���? DEBUG_UART_INDEX ����δ������?�ŵ���Ӧ�Ĵ����ж�ȥ
         USART_ClearITPendingBit(USART3, USART_IT_RXNE);
     }
 }
@@ -157,7 +157,7 @@ void DVP_IRQHandler(void)
     {
         image_transfer_frame_done();
         camera_dvp_handler();
-        DVP->IFR = RB_DVP_IF_FRM_DONE; /* W1C: write 1 to acknowledge frame completion. */
+        DVP->IFR &= (uint8)~RB_DVP_IF_FRM_DONE; /* W1C: write 1 to acknowledge frame completion. */
     }
 }
 void EXTI0_IRQHandler(void)
@@ -342,7 +342,7 @@ void TIM6_IRQHandler(void)
         TIM_ClearITPendingBit(TIM6, TIM_IT_Update);
 
         car_encoder_sample_1ms();  // �Ȼ�ȡ�����ٶ�
-        control_update_1ms();      // �ټ��㲢��� PWM
+        control_update_1ms();      // �ټ��㲢���? PWM
     }
 }
 
