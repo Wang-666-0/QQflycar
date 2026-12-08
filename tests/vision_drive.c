@@ -185,5 +185,46 @@ int main(void)
     drive_from_vision(&r, heading + 45.0f);
     if (corner_phase != CORNER_FOLLOW) return __LINE__;
 
+    /* 同向连续弯：旧弯接近完成且新角在远处，确认后允许识别下一弯。 */
+    for (side = -1; side <= 1; side += 2)
+    {
+        float locked;
+        reset_vision();
+        r = near_corner(side, FLYCAR_CORNER_ENTRY_ROW + 4);
+        drive_from_vision(&r, heading);
+        drive_from_vision(&r, heading);
+        locked = corner_heading_deg;
+        r = near_corner(side, FLYCAR_CORNER_ENTRY_ROW - FLYCAR_NEXT_CORNER_ROW_MARGIN - 1);
+        drive_from_vision(&r, locked - side * 4.0f);
+        if (corner_phase != CORNER_REACQUIRE) return __LINE__;
+        drive_from_vision(&r, locked - side * 4.0f);
+        if (corner_phase != CORNER_APPROACH || corner_target_deg != side * 90)
+            return __LINE__;
+    }
+
+    /* 出弯后跟近处线修正，丢线仍立即停止。 */
+    reset_vision();
+    r = near_corner(1, FLYCAR_CORNER_ENTRY_ROW + 4);
+    drive_from_vision(&r, heading);
+    drive_from_vision(&r, heading);
+    {
+        float locked = corner_heading_deg;
+        r = (vision_result_t){.feature = VISION_STRAIGHT, .confidence = 80,
+                              .far_rows = 12, .error = 0};
+        for (i = VISION_MAX_H * 2 / 3; i < VISION_MAX_H; ++i)
+        {
+            r.valid[i] = 1;
+            r.center[i] = VISION_MAX_W / 2 + 20;
+        }
+        drive_from_vision(&r, locked);
+        drive_from_vision(&r, locked);
+        if (corner_phase != CORNER_FOLLOW || observed_heading >= locked ||
+            corner_recenter_frames != FLYCAR_CORNER_RECENTER_FRAMES - 1)
+            return __LINE__;
+        r.feature = VISION_LOST;
+        stops_before = stop_count;
+        drive_from_vision(&r, locked);
+        if (stop_count != stops_before + 1 || corner_recenter_frames) return __LINE__;
+    }
     return 0;
 }

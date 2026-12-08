@@ -28,6 +28,8 @@
 /* 0.70 m/s 全速圆弧过直角：提前至 68 行入弯，内轮最低 0.0 m/s 免换向顿挫。 */
 #define FLYCAR_CORNER_ENTRY_ROW         (17 * MT9V03X_H / 30)
 #define FLYCAR_CORNER_CONFIRM_FRAMES    2
+#define FLYCAR_CORNER_RECENTER_FRAMES   4  /* 出弯后近处线校正的最多帧数 */
+#define FLYCAR_NEXT_CORNER_ROW_MARGIN    8  /* 同向新角点须在较远处 */
 #define FLYCAR_CORNER_FORWARD_MPS       FLYCAR_CRUISE_SPEED_MPS
 #define FLYCAR_CORNER_MIN_WHEEL_MPS     0.0f
 #define FLYCAR_CORNER_EXIT_DEG          24.0f
@@ -58,6 +60,7 @@ static corner_phase_t corner_phase;
 static int8_t corner_target_deg;
 static uint8 corner_frames;
 static uint8 corner_row;
+static uint8 corner_recenter_frames;
 static int16_t corner_entry_error;
 static float corner_heading_deg;
 static uint32 corner_start_counts;
@@ -78,6 +81,7 @@ static void reset_vision(void)
     vision_set_preview(&vision, FLYCAR_PREVIEW_PERCENT);
     vision_set_ring_perimeter(&vision, FLYCAR_RING_PERIMETER_COUNTS);
     clear_corner();
+    corner_recenter_frames = 0;
 }
 
 static uint8 track_visible(const vision_result_t *r)
@@ -112,6 +116,14 @@ static uint8 follow_locked_corner(const vision_result_t *r, float heading_deg)
     uint8 standard_exit = remaining_deg <= FLYCAR_CORNER_EXIT_DEG && track_visible(r) &&
                           (!direction || next_corner) &&
                           abs(error_px) <= FLYCAR_CORNER_EXIT_ERROR_PX;
+    /* 旧弯已基本转到位，新同向角点仍在远处时，可作为下一个弯。
+       连续两帧确认；角点过近时不假定它就是新弯。 */
+    uint8 same_side_next = remaining_deg <= FLYCAR_CORNER_ALIGN_DEG &&
+                           track_visible(r) && r->confidence >= 50 &&
+                           direction == corner_target_deg &&
+                           r->corner_angle_deg == corner_target_deg &&
+                           r->corner_row + FLYCAR_NEXT_CORNER_ROW_MARGIN < FLYCAR_CORNER_ENTRY_ROW &&
+                           abs(r->corner_entry_error) <= FLYCAR_CORNER_EXIT_ERROR_PX;
     uint8 obtuse_exit = remaining_deg <= FLYCAR_CORNER_OBTUSE_EXIT_DEG && track_visible(r) &&
                         !direction && r->confidence >= 65 && r->far_rows >= 8 &&
                         abs(r->error) <= FLYCAR_CORNER_OBTUSE_ERROR_PX &&
@@ -119,11 +131,12 @@ static uint8 follow_locked_corner(const vision_result_t *r, float heading_deg)
 
     /* 连续直角可以看到反向新弯，用新弯入口线确认已经接回赛道；
        120°/135° 折线若误触发 90° 锁存，在转过 35° 且正对长直线后提前交回视觉。 */
-    if (standard_exit || obtuse_exit)
+    if (standard_exit || obtuse_exit || same_side_next)
     {
         if (++corner_frames >= FLYCAR_CORNER_CONFIRM_FRAMES)
         {
             clear_corner();
+            corner_recenter_frames = FLYCAR_CORNER_RECENTER_FRAMES;
             return 0;
         }
     }
@@ -181,6 +194,7 @@ static void drive_from_vision(const vision_result_t *r, float heading_deg)
         corner_start_counts = vision.distance_counts;
         corner_frames = 0;
         corner_phase = CORNER_TURNING;
+        corner_recenter_frames = 0;
         control_drive_heading(corner_heading_deg, FLYCAR_CORNER_FORWARD_MPS,
                               FLYCAR_CORNER_MIN_WHEEL_MPS, FLYCAR_TRACK_M);
         return;
@@ -189,6 +203,7 @@ static void drive_from_vision(const vision_result_t *r, float heading_deg)
     if (!visible)
     {
         clear_corner();
+        corner_recenter_frames = 0;
         control_stop();
         return;
     }
@@ -196,6 +211,20 @@ static void drive_from_vision(const vision_result_t *r, float heading_deg)
     if (corner_phase == CORNER_APPROACH)
     {
         error_px = corner_entry_error;
+    }
+
+    /* 出弯短暂使用近处可靠线位修正车身位置；仍可照常识别下一直角。
+       行数据不足时沿用原有目标，不把空行当成白线。 */
+    if (corner_recenter_frames && corner_phase == CORNER_FOLLOW)
+    {
+        int y, near_sum = 0, near_count = 0;
+        for (y = VISION_MAX_H * 2 / 3; y < VISION_MAX_H; ++y)
+        {
+            if (r->valid[y]) { near_sum += r->center[y]; ++near_count; }
+        }
+        if (near_count >= 6 && r->confidence >= 50)
+            error_px = (int16_t)((error_px + (near_sum / near_count - VISION_MAX_W / 2)) / 2);
+        --corner_recenter_frames;
     }
 
     if (r->feature == VISION_STRAIGHT && abs(error_px) <= FLYCAR_STEER_DEADBAND_PX)
