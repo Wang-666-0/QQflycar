@@ -3,8 +3,8 @@
 #include "car_encoder.h"
 #include <math.h>
 #define CONTROL_PWM_MAX ((float)PWM_DUTY_MAX)
-// 目标速度限制在 0～1 m/s，避免调试阶段过快
-#define CONTROL_TARGET_MAX_MPS 1.0f
+// 单轮目标速度上限：支持 0.70 m/s 巡航时仍有完整 0.70 m/s 差速转向余量
+#define CONTROL_TARGET_MAX_MPS 1.40f
 
 #define CONTROL_DT_S        0.001f                                                      // 控制周期：1 ms
 #define CONTROL_D_TAU_S     0.010f                                                      // D 支路滤波时间常数：10 ms
@@ -33,15 +33,17 @@ static speed_pid_t right_pid;
 
 #define TURN_PERIOD_MS   10u
 #define TURN_DT_S        (CONTROL_DT_S * TURN_PERIOD_MS)
-#define TURN_KP          0.0200f    // (m/s)/deg
-#define TURN_KI          0.0082f    // (m/s)/(deg*s)
-#define TURN_KD          0.00015f   // (m/s)/(deg/s)
+#define TURN_KP          0.0200f    // 0.50 m/s 基准比例系数，高速按前速线性补偿曲率
+#define TURN_KI          0.0082f    // 锁定角度过弯积分系数，(m/s)/(deg*s)
+#define TURN_KD          0.00025f   // 偏航角速度阻尼，抑制 0.70 m/s 直道与出弯摆动
 #define TURN_TOL_DEG     3.0f
 #define TURN_STOP_DPS    5.0f
+#define TURN_REF_MPS     0.50f
 
-/* 视觉连续跟踪每 10 ms 平滑更新，不改变独立原地转向的参数。 */
-#define HEADING_FORWARD_STEP_MPS 0.030f
-#define HEADING_STEER_STEP_MPS   0.045f
+/* 视觉连续跟踪每 10 ms 平滑更新：加速柔和防打滑，制动与差速更快响应高速弯。 */
+#define HEADING_ACCEL_STEP_MPS   0.035f
+#define HEADING_DECEL_STEP_MPS   0.055f
+#define HEADING_STEER_STEP_MPS   0.068f
 #define HEADING_DEADBAND_DEG     0.5f
 #define HEADING_COMMAND_AGE_MS  150u
 
@@ -99,9 +101,16 @@ static float clamp_speed(float value, float minimum, float maximum)
 }
 
 static float turn_correction(float error_deg, float yaw_rate_dps,
+                             float kp, uint8 use_integral,
                              float min_mps, float max_mps)
 {
-    float pd_mps = TURN_KP * error_deg - TURN_KD * yaw_rate_dps;
+    float pd_mps = kp * error_deg - TURN_KD * yaw_rate_dps;
+    if (!use_integral)
+    {
+        turn_integral_deg_s = 0.0f;
+        return clamp_speed(pd_mps, min_mps, max_mps);
+    }
+
     float integral = turn_integral_deg_s + error_deg * TURN_DT_S;
     float requested = pd_mps + TURN_KI * integral;
 
@@ -136,6 +145,12 @@ void control_drive_heading(float target_deg, float forward_mps,
         turn_last_angle_deg = turn_angle_deg;
         turn_ticks = 0;
     }
+    else if (fabsf(target_deg - turn_target_deg) > 0.05f || min_wheel_mps >= 0.0f)
+    {
+        /* 连续视觉巡线每帧刷新相对目标角，清空积分防止长弯/环岛累积幽灵偏置；
+           新进入锁定直角时也清零历史积分，仅在固定目标角过弯期间累积积分。 */
+        turn_integral_deg_s = 0.0f;
+    }
     turn_deg_per_mps_sample = degrees_per_sample;
     turn_target_deg = target_deg;
     heading_target_mps = forward_mps;
@@ -148,8 +163,11 @@ void control_drive_heading(float target_deg, float forward_mps,
 
 static void rolling_heading_update(float error_deg, float yaw_rate_dps)
 {
+    float kp_eff;
+    uint8 locked_corner_mode;
+
     heading_forward_mps += clamp_speed(heading_target_mps - heading_forward_mps,
-                                       -HEADING_FORWARD_STEP_MPS, HEADING_FORWARD_STEP_MPS);
+                                       -HEADING_DECEL_STEP_MPS, HEADING_ACCEL_STEP_MPS);
 
     /* 在两只轮子可实现的目标范围内保留车身前进分量。 */
     float available = fminf(CONTROL_TARGET_MAX_MPS - heading_forward_mps,
@@ -161,7 +179,12 @@ static void rolling_heading_update(float error_deg, float yaw_rate_dps)
         turn_integral_deg_s = 0.0f;
         error_deg = 0.0f;
     }
-    heading_correction_mps = turn_correction(error_deg, yaw_rate_dps, lower, upper);
+    /* 高于 0.50 m/s 时按前速线性放大航向比例增益，保持相同的几何转向曲率。 */
+    kp_eff = TURN_KP * fmaxf(1.0f, heading_forward_mps / TURN_REF_MPS);
+    locked_corner_mode = (heading_min_wheel_mps < 0.0f);
+    heading_correction_mps = turn_correction(error_deg, yaw_rate_dps,
+                                             kp_eff, locked_corner_mode,
+                                             lower, upper);
     left_pid.target_mps = heading_forward_mps - heading_correction_mps;
     right_pid.target_mps = heading_forward_mps + heading_correction_mps;
 }
@@ -210,7 +233,8 @@ static void turn_update_1ms(void)
     }
     else
     {
-        speed_mps = turn_correction(error_deg, yaw_rate_dps, -INFINITY, INFINITY);
+        speed_mps = turn_correction(error_deg, yaw_rate_dps, TURN_KP, 1,
+                                    -CONTROL_TARGET_MAX_MPS, CONTROL_TARGET_MAX_MPS);
     }
 
     left_pid.target_mps = -speed_mps;
@@ -236,12 +260,16 @@ void control_init(void)// 初始化控制器，设置 PID 参数
     left_pid.kp = 24000.0f;
     left_pid.ki = 1875.0f;
     left_pid.kd = 10.0f;
+    left_pid.reverse_active = 0;
+    left_pid.near_stop_ms = 0;
 
     speed_pid_reset_state(&left_pid);
 
     // 初始值相同，之后两套状态分别更新
     right_pid = left_pid;
 
+    gpio_set_level(LEFT_MOTOR_PH_PIN, LEFT_FORWARD_LEVEL);
+    gpio_set_level(RIGHT_MOTOR_PH_PIN, RIGHT_FORWARD_LEVEL);
     car_motor_stop();
 }
 
@@ -359,8 +387,8 @@ void control_update_1ms(void)
     float right_pwm;
 
     turn_update_1ms();
-    left_pwm = speed_pid_calculate(&left_pid, car_speed_left_mps, E11, 1);
-    right_pwm = speed_pid_calculate(&right_pid, car_speed_right_mps, E13, 0);
+    left_pwm = speed_pid_calculate(&left_pid, car_speed_left_mps, LEFT_MOTOR_PH_PIN, LEFT_FORWARD_LEVEL);
+    right_pwm = speed_pid_calculate(&right_pid, car_speed_right_mps, RIGHT_MOTOR_PH_PIN, RIGHT_FORWARD_LEVEL);
 
     car_motor_set((uint16)left_pwm, (uint16)right_pwm);
 }

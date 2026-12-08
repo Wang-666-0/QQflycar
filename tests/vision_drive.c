@@ -45,7 +45,7 @@ int main(void)
     r.confidence = 100;
     r.far_rows = 30;
     for (i = 0; i < 50; ++i) drive_from_vision(&r, heading);
-    if (observed_forward < 0.49f) return __LINE__;
+    if (observed_forward < 0.69f) return __LINE__;
 
     /* 已经在高速直道，看到反向连续弯必须立即减速。 */
     r.feature = VISION_BEND;
@@ -53,7 +53,7 @@ int main(void)
     r.switchback = 1;
     r.bend_strength = 25;
     drive_from_vision(&r, heading);
-    if (observed_forward > 0.281f || observed_heading >= heading)
+    if (observed_forward > 0.361f || observed_heading >= heading)
         return __LINE__;
 
     /* 新的反向弯要及时改变航向目标。 */
@@ -63,20 +63,20 @@ int main(void)
     if (observed_heading <= heading || corner_phase != CORNER_FOLLOW)
         return __LINE__;
 
-    /* 刚出弯不能立刻恢复 0.50m/s；稳定后才逐步恢复。 */
+    /* 刚出弯不能立刻恢复 0.70m/s；稳定后才逐步恢复。 */
     r.feature = VISION_STRAIGHT;
     r.error = 0;
     r.turn_transition = r.switchback = r.bend_strength = 0;
     drive_from_vision(&r, heading);
-    if (observed_forward > 0.31f) return __LINE__;
+    if (observed_forward > 0.39f) return __LINE__;
     for (i = 0; i < 25; ++i) drive_from_vision(&r, heading);
-    if (observed_forward < 0.49f) return __LINE__;
+    if (observed_forward < 0.69f) return __LINE__;
 
     /* 短视野和明显偏线分别限制速度，左右误差使用同一规则。 */
     r.confidence = 35;
     r.far_rows = 2;
     drive_from_vision(&r, heading);
-    if (observed_forward > 0.251f || stop_count) return __LINE__;
+    if (observed_forward > 0.321f || stop_count) return __LINE__;
     r.confidence = 100;
     r.far_rows = 30;
     for (i = -1; i <= 1; i += 2)
@@ -84,7 +84,7 @@ int main(void)
         r.error = i * 35;
         r.turn_transition = 1;
         drive_from_vision(&r, heading);
-        if (observed_forward > 0.281f ||
+        if (observed_forward > 0.361f ||
             (observed_heading - heading) * i >= 0.0f) return __LINE__;
     }
 
@@ -92,7 +92,7 @@ int main(void)
     vision.ring_phase = VISION_RING_CIRCLE;
     r.error = r.turn_transition = 0;
     for (i = 0; i < 25; ++i) drive_from_vision(&r, heading);
-    if (observed_forward > 0.351f) return __LINE__;
+    if (observed_forward > 0.461f) return __LINE__;
     r = near_corner(1, FLYCAR_CORNER_ENTRY_ROW + 4);
     drive_from_vision(&r, heading);
     drive_from_vision(&r, heading);
@@ -163,6 +163,26 @@ int main(void)
     drive_from_vision(&r, heading);
     if (observed_forward != 0.0f || stop_count != stops_before + 1)
         return __LINE__;
+
+    /* 120°/135° 折角误锁 90° 后：斜切线不能提前退出，正对长直道满两帧可提前回接。 */
+    reset_vision();
+    r = near_corner(1, FLYCAR_CORNER_ENTRY_ROW + 4);
+    drive_from_vision(&r, heading);
+    drive_from_vision(&r, heading);
+    if (corner_phase != CORNER_TURNING) return __LINE__;
+    r = (vision_result_t){
+        .feature = VISION_BEND, .confidence = 80, .far_rows = 12,
+        .error = 5, .heading = 28
+    };
+    drive_from_vision(&r, heading + 45.0f);
+    drive_from_vision(&r, heading + 45.0f);
+    if (corner_phase != CORNER_TURNING) return __LINE__;
+    r.feature = VISION_STRAIGHT;
+    r.heading = 4;
+    drive_from_vision(&r, heading + 45.0f);
+    if (corner_phase != CORNER_TURNING) return __LINE__;
+    drive_from_vision(&r, heading + 45.0f);
+    if (corner_phase != CORNER_FOLLOW) return __LINE__;
 
     return 0;
 }

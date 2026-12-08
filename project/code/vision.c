@@ -2,6 +2,10 @@
 
 #include <string.h>
 
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("O2")
+#endif
+
 /* 针对深色赛道上的约 20 mm 白色引导线设置的经验阈值，实车需再标定。 */
 #define MIN_RUN_PIXELS       2
 #define NORMAL_RUN_MAX      38
@@ -94,7 +98,7 @@ uint8_t vision_perspective_binary(const vision_result_t *r,
 {
     uint16_t x, y;
     if (!r || !matrix || !out || !width || !height ||
-        width > VISION_MAX_W || height > VISION_MAX_H || out == r->mask)
+        width > VISION_MAX_W || height > VISION_MAX_H || &out[0][0] == &r->mask[0][0])
         return 0;
     memset(out, 0, VISION_MAX_H * VISION_MASK_STRIDE);
     for (y = 0; y < height; ++y)
@@ -103,16 +107,31 @@ uint8_t vision_perspective_binary(const vision_result_t *r,
            其他矩阵使用逐点计算，不假设所有标定图都水平对称。 */
         float denominator = matrix[2][1] * y + matrix[2][2];
         int row_constant = matrix[2][0] == 0.0f;
+        int row_const_y = row_constant && matrix[1][0] == 0.0f;
         float inverse = 0.0f;
+        int const_source_y = 0;
         if (row_constant)
         {
             if (!(denominator > 0.000001f || denominator < -0.000001f)) continue;
             inverse = 1.0f / denominator;
+            if (row_const_y)
+            {
+                float sy = (matrix[1][1] * y + matrix[1][2]) * inverse;
+                if (!(sy >= 0.0f && sy < height)) continue;
+                const_source_y = (int)sy;
+            }
         }
         for (x = 0; x < width; ++x)
         {
             int source_x, source_y;
-            if (row_constant)
+            if (row_const_y)
+            {
+                float sx = (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2]) * inverse;
+                if (!(sx >= 0.0f && sx < width)) continue;
+                source_x = (int)sx;
+                source_y = const_source_y;
+            }
+            else if (row_constant)
             {
                 float sx = (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2]) * inverse;
                 float sy = (matrix[1][0] * x + matrix[1][1] * y + matrix[1][2]) * inverse;
@@ -452,7 +471,8 @@ void vision_update_odometry(vision_context_t *ctx, int32_t left, int32_t right)
     /* 实车左编码器前进为负、右编码器前进为正（与 car_encoder.c 一致）。
        用两轮有符号前进量的平均估计车体路程；原先取绝对值会把原地
        转向或一轮倒转也算作向前行驶，导致环岛过早到 P=3。 */
-    if (abs_i(dl) > 5000 || abs_i(dr) > 5000) return;
+    /* 高速外轮最高可达 1.40 m/s，放宽单帧跳变保护阈值避免丢里程导致环岛不退出。 */
+    if (abs_i(dl) > 20000 || abs_i(dr) > 20000) return;
     forward = (dr - dl) / 2;
     if (forward > 0) ctx->distance_counts += (uint32_t)forward;
 }

@@ -42,7 +42,7 @@
 /* 2：实车巡线和 SPI 预览；1：停车全帧测试；0：独立轮速 PID 测试。 */
 #define MAIN_CAMERA_STREAM 2
 
-#define PID_TEST_TARGET_MPS 0.50f
+#define PID_TEST_TARGET_MPS 0.70f
 
 #if MAIN_CAMERA_STREAM == 1
 /* 当前为SPI图传联调入口，电机保持停止；设MAIN_CAMERA_STREAM=0可回到原速度测试。 */
