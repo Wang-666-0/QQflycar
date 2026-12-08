@@ -98,6 +98,19 @@ int main(void)
     drive_from_vision(&r, heading);
     if (corner_phase != CORNER_FOLLOW) return __LINE__;
 
+    /* 冷却期允许后续独立直角，但有环岛支线提示时仍禁止锁角。 */
+    reset_vision();
+    vision.ring_phase = VISION_RING_COOLDOWN;
+    vision.last_ring_hint = 1;
+    r = near_corner(1, FLYCAR_CORNER_ENTRY_ROW + 4);
+    drive_from_vision(&r, heading);
+    drive_from_vision(&r, heading);
+    if (corner_phase != CORNER_FOLLOW) return __LINE__;
+    vision.last_ring_hint = 0;
+    drive_from_vision(&r, heading);
+    drive_from_vision(&r, heading);
+    if (corner_phase != CORNER_TURNING) return __LINE__;
+
     for (side = -1; side <= 1; side += 2)
     {
         float locked_heading;
@@ -200,6 +213,22 @@ int main(void)
         drive_from_vision(&r, locked - side * 4.0f);
         if (corner_phase != CORNER_APPROACH || corner_target_deg != side * 90)
             return __LINE__;
+
+        /* 新角已接近入弯行，但比旧角更远，仍应交接；同一旧角不能重复触发。 */
+        reset_vision();
+        r = near_corner(side, FLYCAR_CORNER_ENTRY_ROW + 20);
+        drive_from_vision(&r, heading);
+        drive_from_vision(&r, heading);
+        locked = corner_heading_deg;
+        drive_from_vision(&r, locked - side * 4.0f);
+        drive_from_vision(&r, locked - side * 4.0f);
+        if (corner_phase != CORNER_REACQUIRE) return __LINE__;
+        r = near_corner(side, FLYCAR_CORNER_ENTRY_ROW + 4);
+        drive_from_vision(&r, locked - side * 4.0f);
+        drive_from_vision(&r, locked - side * 4.0f);
+        if (corner_phase != CORNER_APPROACH) return __LINE__;
+        drive_from_vision(&r, locked - side * 4.0f);
+        if (corner_phase != CORNER_TURNING) return __LINE__;
     }
 
     /* 出弯后跟近处线修正，丢线仍立即停止。 */

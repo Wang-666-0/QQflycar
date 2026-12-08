@@ -663,7 +663,8 @@ track_rows:
                           fork_side : 0, w);
         /* 普通路段优先采用两侧爬虫共同到达的白段，即使附近出现平行线。
            十字/直角宽段和环岛/岔路仍需原有路口识别和选支逻辑。 */
-        if (maze_found && !hint && ctx->ring_phase == VISION_RING_IDLE &&
+        if (maze_found && !hint &&
+            (ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) &&
             symmetric_split_rows < 2 && maze_left[y] >= 0 && maze_right[y] >= maze_left[y] &&
             maze_right[y] - maze_left[y] + 1 <= NORMAL_RUN_MAX)
             for (i = 0; i < n; ++i)
@@ -729,7 +730,7 @@ track_rows:
     if (valid_rows < h / 7 || !near_count)
     {
         if (!near_count && ctx->recent_track_frames &&
-            ctx->ring_phase == VISION_RING_IDLE &&
+            (ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) && !hint &&
             wide_y >= 0 && wide_rows <= h / 5 && widest_run >= WIDE_RUN_MIN)
         {
             int x = clamp_i(ctx->last_center, 1, w - 2);
@@ -879,7 +880,7 @@ track_rows:
     if (r->feature == VISION_TURN_LEFT || r->feature == VISION_TURN_RIGHT)
     {
         int side = r->feature == VISION_TURN_LEFT ? -1 : 1;
-        if (ctx->ring_phase == VISION_RING_IDLE && !hint)
+        if ((ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) && !hint)
         {
             if (ctx->corner_side == side)
                 target = clamp_i(target, ctx->corner_target_x - CORNER_TARGET_STEP,
@@ -896,7 +897,7 @@ track_rows:
         else ctx->corner_side = ctx->corner_hold_frames = 0;
     }
     else if (ctx->corner_side && ctx->corner_hold_frames && !hint &&
-             ctx->ring_phase == VISION_RING_IDLE &&
+             (ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) &&
              r->feature == VISION_STRAIGHT &&
              ctx->corner_side * (near_x - ctx->corner_origin_x) < w / 10)
     {
@@ -1004,7 +1005,10 @@ track_rows:
 
     /* 只有本帧与入口主线相连的单侧横臂才发布角度目标。
        环岛、岔路和沿用上一帧方向的暂态仍使用原来的判线结果。 */
-    if (corner_entry_x >= 0 && ctx->ring_phase == VISION_RING_IDLE && !hint &&
+    /* 冷却只禁止重复进入环岛；出口确认后仍需识别连接在主线上的直角。
+       存在侧支线提示时继续阻止，避免把环岛出口误当成直角。 */
+    if (corner_entry_x >= 0 &&
+        (ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) && !hint &&
         near_split_rows <= 2 && symmetric_split_rows < BRANCH_ROWS_MIN &&
         (r->feature == VISION_TURN_LEFT || r->feature == VISION_TURN_RIGHT))
     {

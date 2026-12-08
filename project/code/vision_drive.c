@@ -29,7 +29,7 @@
 #define FLYCAR_CORNER_ENTRY_ROW         (17 * MT9V03X_H / 30)
 #define FLYCAR_CORNER_CONFIRM_FRAMES    2
 #define FLYCAR_CORNER_RECENTER_FRAMES   4  /* 出弯后近处线校正的最多帧数 */
-#define FLYCAR_NEXT_CORNER_ROW_MARGIN    8  /* 同向新角点须在较远处 */
+#define FLYCAR_NEXT_CORNER_ROW_MARGIN    8  /* 新同向角比入弯时的旧角点远至少 8 行 */
 #define FLYCAR_CORNER_FORWARD_MPS       FLYCAR_CRUISE_SPEED_MPS
 #define FLYCAR_CORNER_MIN_WHEEL_MPS     0.0f
 #define FLYCAR_CORNER_EXIT_DEG          24.0f
@@ -122,7 +122,7 @@ static uint8 follow_locked_corner(const vision_result_t *r, float heading_deg)
                            track_visible(r) && r->confidence >= 50 &&
                            direction == corner_target_deg &&
                            r->corner_angle_deg == corner_target_deg &&
-                           r->corner_row + FLYCAR_NEXT_CORNER_ROW_MARGIN < FLYCAR_CORNER_ENTRY_ROW &&
+                           r->corner_row + FLYCAR_NEXT_CORNER_ROW_MARGIN < corner_row &&
                            abs(r->corner_entry_error) <= FLYCAR_CORNER_EXIT_ERROR_PX;
     uint8 obtuse_exit = remaining_deg <= FLYCAR_CORNER_OBTUSE_EXIT_DEG && track_visible(r) &&
                         !direction && r->confidence >= 65 && r->far_rows >= 8 &&
@@ -158,7 +158,10 @@ static uint8 follow_locked_corner(const vision_result_t *r, float heading_deg)
 static void drive_from_vision(const vision_result_t *r, float heading_deg)
 {
     uint8 visible = track_visible(r);
-    uint8 standalone_corner = vision.ring_phase == VISION_RING_IDLE && !vision.last_ring_hint;
+    /* 确认出环后的冷却只抑制再次入环，不能屏蔽紧接着的独立直角。 */
+    uint8 standalone_corner = (vision.ring_phase == VISION_RING_IDLE ||
+                               vision.ring_phase == VISION_RING_COOLDOWN) &&
+                              !vision.last_ring_hint;
     uint8 fresh_corner = visible && standalone_corner && r->corner_angle_deg;
     int16_t error_px = r->error;
 
