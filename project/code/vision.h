@@ -130,7 +130,12 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
                     uint16_t width, uint16_t height, uint16_t stride);
 /* 读取二值化结果：1 为白线像素，0 为背景。 */
 uint8_t vision_binary_get(const vision_result_t *result, uint16_t x, uint16_t y);
+/* 对已经完成摄像头方向校正的二值图做逆向透视映射。
+   matrix 将输出坐标映射到输入坐标；out 必须是独立的位图缓冲区。
+   越界位置置背景。返回 1 表示处理成功，0 表示参数无效。 */
+uint8_t vision_perspective_binary(const vision_result_t *result,
+    uint16_t width, uint16_t height, const float matrix[3][3],
+    uint8_t out[VISION_MAX_H][VISION_MASK_STRIDE]);
 /* 将识别结果转成英文短名称，便于调试输出。 */
 const char *vision_feature_name(vision_feature_t feature);
-
 #endif

@@ -24,6 +24,24 @@
 #define PREVIEW_MIN_CONTIGUOUS_ROWS 8
 #define PREVIEW_TIP_ROWS     4
 
+/* 透视变换试验开关：按用户要求开启；当前矩阵尚未经本车标定。
+   须用本车旋转校正后的画面标定矩阵并静态验证，再低速试车。
+   启用会额外占用约 2880 字节，逐像素浮点除法也可能影响处理帧率。 */
+#ifndef VISION_PERSPECTIVE_ENABLE
+#define VISION_PERSPECTIVE_ENABLE 1
+/*开关 */
+#endif
+
+#if VISION_PERSPECTIVE_ENABLE
+/* 输出坐标 -> 旋转校正后的输入坐标；这是用户提供的示例，不是本车标定值。 */
+static const float perspective_matrix[3][3] = {
+    {-0.0160975970f, 0.0193256189f, -2.040617595f},
+    { 0.0004352210f,-0.0003678654f, -0.703560644f},
+    { 0.0000111595f, 0.0001970185f, -0.031046429f}
+};
+static uint8_t perspective_mask[VISION_MAX_H][VISION_MASK_STRIDE];
+#endif
+
 typedef struct
 {
     int16_t left;
@@ -48,6 +66,41 @@ uint8_t vision_binary_get(const vision_result_t *r, uint16_t x, uint16_t y)
 {
     if (!r || x >= VISION_MAX_W || y >= VISION_MAX_H) return 0;
     return (uint8_t)((r->mask[y][x >> 3] >> (x & 7)) & 1u);
+}
+
+/* 输出图坐标反查旋正后二值图坐标；越界或分母过小返回0。 */
+static int perspective_source(const float matrix[3][3], int x, int y,
+                              int width, int height, int *source_x, int *source_y)
+{
+    float denominator = matrix[2][0] * x + matrix[2][1] * y + matrix[2][2];
+    float sx, sy;
+    if (!(denominator > 0.000001f || denominator < -0.000001f)) return 0;
+    sx = (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2]) / denominator;
+    sy = (matrix[1][0] * x + matrix[1][1] * y + matrix[1][2]) / denominator;
+    if (!(sx >= 0.0f && sx < width && sy >= 0.0f && sy < height)) return 0;
+    *source_x = (int)sx;
+    *source_y = (int)sy;
+    return 1;
+}
+
+uint8_t vision_perspective_binary(const vision_result_t *r,
+    uint16_t width, uint16_t height, const float matrix[3][3],
+    uint8_t out[VISION_MAX_H][VISION_MASK_STRIDE])
+{
+    uint16_t x, y;
+    if (!r || !matrix || !out || !width || !height ||
+        width > VISION_MAX_W || height > VISION_MAX_H || out == r->mask)
+        return 0;
+    memset(out, 0, VISION_MAX_H * VISION_MASK_STRIDE);
+    for (y = 0; y < height; ++y)
+        for (x = 0; x < width; ++x)
+        {
+            int source_x, source_y;
+            if (!perspective_source(matrix, x, y, width, height, &source_x, &source_y)) continue;
+            if (vision_binary_get(r, (uint16_t)source_x, (uint16_t)source_y))
+                out[y][x >> 3] |= (uint8_t)(1u << (x & 7));
+        }
+    return 1;
 }
 
 static int white(const vision_result_t *r, int x, int y)
@@ -260,6 +313,63 @@ static int choose_run(const run_t *runs, int n, int target,
     return best;
 }
 
+/* 在白线外侧的黑色区域扶墙行走：左侧爬虫右手贴白线，右侧爬虫左手贴白线。
+   方向依次为上、右、下、左；每次检查前方和靠墙侧的斜前方。
+   每行只记第一次遇到的边界，避免绕过拐点后回走覆盖原路径。 */
+static void maze_walk(const vision_result_t *r, int w, int h,
+                      int x, int y, int hand, int16_t *edge)
+{
+    static const int8_t dx[4] = {0, 1, 0, -1};
+    static const int8_t dy[4] = {-1, 0, 1, 0};
+    int dir = 0, start_x = x, start_y = y, turns = 0, steps;
+    int budget = 4 * (w + h);
+    for (steps = 0; steps < budget; ++steps)
+    {
+        int side = (dir + hand + 4) & 3;
+        int wx = x + dx[side], wy = y + dy[side];
+        int fx = x + dx[dir], fy = y + dy[dir];
+        int ax = fx + dx[side], ay = fy + dy[side];
+        if (wx >= 0 && wx < w && wy >= 0 && wy < h && white(r, wx, wy) && edge[wy] < 0)
+            edge[wy] = (int16_t)wx;
+        if (fx <= 0 || fx >= w - 1 || fy <= 0 || fy >= h - 1) break;
+        if (white(r, fx, fy))
+        {
+            dir = (dir - hand + 4) & 3;
+            if (++turns >= 4) break;
+        }
+        else if (ax > 0 && ax < w - 1 && ay > 0 && ay < h - 1 && !white(r, ax, ay))
+        {
+            x = ax; y = ay; dir = side; turns = 0;
+        }
+        else
+        {
+            x = fx; y = fy; turns = 0;
+        }
+        if (steps > 0 && x == start_x && y == start_y && dir == 0) break;
+    }
+}
+
+/* 底部只扫描以找到种子白线；后续由左右两个迷宫爬虫沿其边界前进。 */
+static int maze_trace(const vision_result_t *r, int w, int h, int target,
+                      int16_t *left, int16_t *right)
+{
+    int y;
+    for (y = 0; y < h; ++y) left[y] = right[y] = -1;
+    for (y = h - 2; y >= h * 2 / 3; --y)
+    {
+        run_t runs[16];
+        int n = row_runs(r, w, y, runs, 16);
+        int pick = choose_run(runs, n, target, 0, 0, w);
+        if (pick < 0 || runs[pick].width > NORMAL_RUN_MAX ||
+            abs_i(runs[pick].center - target) > w / 3) continue;
+        if (runs[pick].left <= 1 || runs[pick].right >= w - 2) continue;
+        maze_walk(r, w, h, runs[pick].left - 1, y, 1, left);
+        maze_walk(r, w, h, runs[pick].right + 1, y, -1, right);
+        return 1;
+    }
+    return 0;
+}
+
 void vision_init(vision_context_t *ctx)
 {
     if (!ctx) return;
@@ -353,6 +463,8 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
     int target, error, fork_side, retry = 0, corner_released = 0;
     int preview_lead = 0, corner_entry_x = -1;
     int near_x, mid_x, far_x, preview, mid_direction, far_direction;
+    int16_t maze_left[VISION_MAX_H], maze_right[VISION_MAX_H];
+    int maze_found;
 
     if (!ctx) return;
     r = &ctx->result;
@@ -372,6 +484,11 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
     if (contrast < 18) { r->feature = VISION_LOST; return; }
     make_mask(r, gray, w, h, stride, r->threshold,
               ctx->line_polarity == VISION_LINE_DARK, ctx->rotate_180);
+#if VISION_PERSPECTIVE_ENABLE
+    /* make_mask 已经完成 180° 校正；矩阵因此按校正后的方向标定，避免重复旋转。 */
+    if (vision_perspective_binary(r, width, height, perspective_matrix, perspective_mask))
+        memcpy(r->mask, perspective_mask, sizeof(r->mask));
+#endif
     hint = ring_hint(r, w, h, clamp_i(ctx->last_center, 1, w - 2));
     ctx->last_ring_hint = (int8_t)hint;
     if (ctx->ring_phase == VISION_RING_COOLDOWN)
@@ -458,6 +575,7 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
 track_rows:
     /* 从画面下方向上追踪白线；首次从上一帧中心开始，失败后从画面中心重试。 */
     prev = retry ? w / 2 : clamp_i(ctx->last_center, 1, w - 2);
+    maze_found = maze_trace(r, w, h, prev, maze_left, maze_right);
     near_sum = near_count = mid_sum = mid_count = far_sum = far_count = 0;
     wide_y = -1;
     wide_left = wide_right = wide_rows = widest_run = split_rows = 0;
@@ -497,6 +615,14 @@ track_rows:
                           symmetric_split_rows >= 2 &&
                           y < h * 2 / 3 && near_split_rows <= 2 ?
                           fork_side : 0, w);
+        /* 普通路段优先采用两侧爬虫共同到达的白段，即使附近出现平行线。
+           十字/直角宽段和环岛/岔路仍需原有路口识别和选支逻辑。 */
+        if (maze_found && !hint && ctx->ring_phase == VISION_RING_IDLE &&
+            symmetric_split_rows < 2 && maze_left[y] >= 0 && maze_right[y] >= maze_left[y] &&
+            maze_right[y] - maze_left[y] + 1 <= NORMAL_RUN_MAX)
+            for (i = 0; i < n; ++i)
+                if (runs[i].left <= maze_left[y] && runs[i].right >= maze_right[y])
+                    { pick = i; break; }
         if (pick < 0 || abs_i(runs[pick].center - prev) > w / 3)
         {
             /* 横向白条可能覆盖原线：若它跨过预测中心，仍允许继续追踪。 */
@@ -836,9 +962,18 @@ track_rows:
         near_split_rows <= 2 && symmetric_split_rows < BRANCH_ROWS_MIN &&
         (r->feature == VISION_TURN_LEFT || r->feature == VISION_TURN_RIGHT))
     {
+        int camera_x = corner_entry_x, camera_y = wide_y;
+#if VISION_PERSPECTIVE_ENABLE
+        /* 电机的进弯行号和入口误差使用旋正后的相机坐标，不使用鸟瞰图坐标。
+           若折点无法映射到相机画面，不发布新的直角航向目标。 */
+        if (perspective_source(perspective_matrix, corner_entry_x, wide_y,
+                               w, h, &camera_x, &camera_y))
+#endif
+        {
         r->corner_angle_deg = r->feature == VISION_TURN_LEFT ? 90 : -90;
-        r->corner_row = (uint8_t)wide_y;
-        r->corner_entry_error = (int16_t)(corner_entry_x - w / 2);
+        r->corner_row = (uint8_t)camera_y;
+        r->corner_entry_error = (int16_t)(camera_x - w / 2);
+        }
     }
 
     r->preview_x = (int16_t)target;
