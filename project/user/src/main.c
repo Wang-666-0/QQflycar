@@ -39,7 +39,7 @@
 #include "image_transfer.h"
 #include "vision_drive.h"
 
-/* 2：实车巡线和 SPI 预览；1：停车全帧测试；0：独立轮速 PID 测试。 */
+/* 3：正式发车纯巡线（关闭图传、DVP连续满帧率）；2：实车巡线和 SPI 预览；1：停车全帧测试；0：独立轮速 PID 测试。 */
 #define MAIN_CAMERA_STREAM 2
 
 #define PID_TEST_TARGET_MPS 0.70f
@@ -92,6 +92,20 @@ int main(void)
             preview_counter = 0;
         }
         image_transfer_running_poll();
+    }
+}
+#elif MAIN_CAMERA_STREAM == 3
+/* 正式发车模式：只处理按键、视觉和串级控制，不开启 SPI 图传且不暂停 DVP。 */
+int main(void)
+{
+    if (!vision_drive_init())
+    {
+        while (1) { /* 摄像头初始化失败，保持电机停止。 */ }
+    }
+
+    while (1)
+    {
+        vision_drive_poll();
     }
 }
 
