@@ -1,41 +1,42 @@
 /*********************************************************************************************************************
-* CH32V307VCT6 Opensourec Library 即（CH32V307VCT6 开源库）是一个基于官方 SDK 接口的第三方开源库
-* Copyright (c) 2022 SEEKFREE 逐飞科技
+* CH32V307VCT6 Opensourec Library 锟斤拷锟斤拷CH32V307VCT6 锟斤拷源锟解）锟斤拷一锟斤拷锟斤拷锟节官凤拷 SDK 锟接口的碉拷锟斤拷锟斤拷锟斤拷源锟斤拷
+* Copyright (c) 2022 SEEKFREE 锟斤拷煽萍锟?
 *
-* 本文件是CH32V307VCT6 开源库的一部分
+* 锟斤拷锟侥硷拷锟斤拷CH32V307VCT6 锟斤拷源锟斤拷锟揭伙拷锟斤拷锟?
 *
-* CH32V307VCT6 开源库 是免费软件
-* 您可以根据自由软件基金会发布的 GPL（GNU General Public License，即 GNU通用公共许可证）的条款
-* 即 GPL 的第3版（即 GPL3.0）或（您选择的）任何后来的版本，重新发布和/或修改它
+* CH32V307VCT6 锟斤拷源锟斤拷 锟斤拷锟斤拷锟斤拷锟斤拷锟?
+* 锟斤拷锟斤拷锟皆革拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷岱?锟斤拷锟斤拷 GPL锟斤拷GNU General Public License锟斤拷锟斤拷 GNU通锟矫癸拷锟斤拷锟斤拷锟斤拷证锟斤拷锟斤拷锟斤拷锟斤拷
+* 锟斤拷 GPL 锟侥碉拷3锟芥（锟斤拷 GPL3.0锟斤拷锟斤拷锟斤拷选锟斤拷模锟斤拷魏魏锟斤拷锟斤拷陌姹撅拷锟斤拷锟斤拷路锟斤拷锟斤拷锟?/锟斤拷锟睫革拷锟斤拷
 *
-* 本开源库的发布是希望它能发挥作用，但并未对其作任何的保证
-* 甚至没有隐含的适销性或适合特定用途的保证
-* 更多细节请参见 GPL
+* 锟斤拷锟斤拷源锟斤拷姆锟斤拷锟斤拷锟较ｏ拷锟斤拷锟斤拷芊锟斤拷锟斤拷锟斤拷茫锟斤拷锟斤拷锟轿达拷锟斤拷锟斤拷锟斤拷魏蔚谋锟街?
+* 锟斤拷锟斤拷没锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟皆伙拷锟绞猴拷锟截讹拷锟斤拷途锟侥憋拷证
+* 锟斤拷锟斤拷细锟斤拷锟斤拷渭锟? GPL
 *
-* 您应该在收到本开源库的同时收到一份 GPL 的副本
-* 如果没有，请参阅<https://www.gnu.org/licenses/>
+* 锟斤拷应锟斤拷锟斤拷锟秸碉拷锟斤拷锟斤拷源锟斤拷锟酵?时锟秸碉拷一锟斤拷 GPL 锟侥革拷锟斤拷
+* 锟斤拷锟矫伙拷校锟斤拷锟斤拷锟斤拷<https://www.gnu.org/licenses/>
 *
-* 额外注明：
-* 本开源库使用 GPL3.0 开源许可证协议 以上许可申明为译文版本
-* 许可申明英文版在 libraries/doc 文件夹下的 GPL3_permission_statement.txt 文件中
-* 许可证副本在 libraries 文件夹下 即该文件夹下的 LICENSE 文件
-* 欢迎各位使用并传播本程序 但修改内容时必须保留逐飞科技的版权声明（即本声明）
+* 锟斤拷锟斤拷注锟斤拷锟斤拷
+* 锟斤拷锟斤拷源锟斤拷使锟斤拷 GPL3.0 锟斤拷源锟斤拷锟斤拷证协锟斤拷 锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷为锟斤拷锟侥版本
+* 锟斤拷锟斤拷锟斤拷锟斤拷英锟侥帮拷锟斤拷 libraries/doc 锟侥硷拷锟斤拷锟铰碉拷 GPL3_permission_statement.txt 锟侥硷拷锟斤拷
+* 锟斤拷锟斤拷证锟斤拷锟斤拷锟斤拷 libraries 锟侥硷拷锟斤拷锟斤拷 锟斤拷锟斤拷锟侥硷拷锟斤拷锟铰碉拷 LICENSE 锟侥硷拷
+* 锟斤拷迎锟斤拷位使锟矫诧拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷 锟斤拷锟睫革拷锟斤拷锟斤拷时锟斤拷锟诫保锟斤拷锟斤拷煽萍锟斤拷陌锟饺?锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷
 *
-* 文件名称          isr
-* 公司名称          成都逐飞科技有限公司
-* 版本信息          查看 libraries/doc 文件夹内 version 文件 版本说明
-* 开发环境          MounRiver Studio V1.8.1
-* 适用平台          CH32V307VCT6
-* 店铺链接          https://seekfree.taobao.com/
+* 锟侥硷拷锟斤拷锟斤拷          isr
+* 锟斤拷司锟斤拷锟斤拷          锟缴讹拷锟斤拷煽萍锟斤拷锟斤拷薰锟剿?
+* 锟芥本锟斤拷息          锟介看 libraries/doc 锟侥硷拷锟斤拷锟斤拷 version 锟侥硷拷 锟芥本说锟斤拷
+* 锟斤拷锟斤拷锟斤拷锟斤拷          MounRiver Studio V1.8.1
+* 锟斤拷锟斤拷平台          CH32V307VCT6
+* 锟斤拷锟斤拷锟斤拷锟斤拷          https://seekfree.taobao.com/
 *
-* 修改记录
-* 日期                                      作者                             备注
-* 2022-09-15        大W            first version
+* 锟睫改硷拷录
+* 锟斤拷锟斤拷                                      锟斤拷锟斤拷                             锟斤拷注
+* 2022-09-15        锟斤拷W            first version
 ********************************************************************************************************************/
 
 #include "zf_common_headfile.h"
 #include "control.h"
 #include "car_encoder.h"
+#include "image_transfer.h"
 void NMI_Handler(void)       __attribute__((interrupt()));
 void HardFault_Handler(void) __attribute__((interrupt()));
 
@@ -100,9 +101,9 @@ void USART3_IRQHandler(void)
 {
     if(USART_GetITStatus(USART3, USART_IT_RXNE) != RESET)
     {
-#if DEBUG_UART_USE_INTERRUPT                                                    // 如果开启 debug 串口中断
-        debug_interrupr_handler();                                              // 调用 debug 串口接收处理函数 数据会被 debug 环形缓冲区读取
-#endif                                                                          // 如果修改了 DEBUG_UART_INDEX 那这段代码需要放到对应的串口中断去
+#if DEBUG_UART_USE_INTERRUPT                                                    // 锟斤拷锟斤拷锟斤拷锟? debug 锟斤拷锟斤拷锟叫讹拷
+        debug_interrupr_handler();                                              // 锟斤拷锟斤拷 debug 锟斤拷锟节斤拷锟秸达拷锟斤拷锟斤拷锟斤拷 锟斤拷锟捷会被 debug 锟斤拷锟轿伙拷锟斤拷锟斤拷锟斤拷取
+#endif                                                                          // 锟斤拷锟斤拷薷锟斤拷锟? DEBUG_UART_INDEX 锟斤拷锟斤拷未锟斤拷锟斤拷锟揭?锟脚碉拷锟斤拷应锟侥达拷锟斤拷锟叫讹拷去
         USART_ClearITPendingBit(USART3, USART_IT_RXNE);
     }
 }
@@ -154,8 +155,9 @@ void DVP_IRQHandler(void)
 {
     if (DVP->IFR & RB_DVP_IF_FRM_DONE)
     {
+        image_transfer_frame_done();
         camera_dvp_handler();
-        DVP->IFR &= ~RB_DVP_IF_FRM_DONE;
+        DVP->IFR &= (uint8)~RB_DVP_IF_FRM_DONE; /* W1C: write 1 to acknowledge frame completion. */
     }
 }
 void EXTI0_IRQHandler(void)
@@ -238,9 +240,9 @@ void EXTI15_10_IRQHandler(void)
     if(SET == EXTI_GetITStatus(EXTI_Line10))
     {
 
-        // 此处编写用户代码 (A10/B10..E10) 引脚触发
+        // 锟剿达拷锟斤拷写锟矫伙拷锟斤拷锟斤拷 (A10/B10..E10) 锟斤拷锟脚达拷锟斤拷
 
-        // 此处编写用户代码 (A10/B10..E10) 引脚触发
+        // 锟剿达拷锟斤拷写锟矫伙拷锟斤拷锟斤拷 (A10/B10..E10) 锟斤拷锟脚达拷锟斤拷
 
         EXTI_ClearITPendingBit(EXTI_Line10);
     }
@@ -256,28 +258,28 @@ void EXTI15_10_IRQHandler(void)
     }
     if(SET == EXTI_GetITStatus(EXTI_Line13))
     {
-        // -----------------* ToF INT 更新中断 预置中断处理函数 *-----------------
+        // -----------------* ToF INT 锟斤拷锟斤拷锟叫讹拷 预锟斤拷锟叫断达拷锟斤拷锟斤拷锟斤拷 *-----------------
         tof_module_exti_handler();
-        // -----------------* ToF INT 更新中断 预置中断处理函数 *-----------------
-        // 此处编写用户代码 (A13/B13..E13) 引脚触发
+        // -----------------* ToF INT 锟斤拷锟斤拷锟叫讹拷 预锟斤拷锟叫断达拷锟斤拷锟斤拷锟斤拷 *-----------------
+        // 锟剿达拷锟斤拷写锟矫伙拷锟斤拷锟斤拷 (A13/B13..E13) 锟斤拷锟脚达拷锟斤拷
 
-        // 此处编写用户代码 (A13/B13..E13) 引脚触发
+        // 锟剿达拷锟斤拷写锟矫伙拷锟斤拷锟斤拷 (A13/B13..E13) 锟斤拷锟脚达拷锟斤拷
 
         EXTI_ClearITPendingBit(EXTI_Line13);
 
     }
     if(SET == EXTI_GetITStatus(EXTI_Line14))
     {
-        // -----------------* DM1XA 光信号 预置中断处理函数 *-----------------
+        // -----------------* DM1XA 锟斤拷锟脚猴拷 预锟斤拷锟叫断达拷锟斤拷锟斤拷锟斤拷 *-----------------
         dm1xa_light_callback();
-        // -----------------* DM1XA 光信号 预置中断处理函数 *-----------------
+        // -----------------* DM1XA 锟斤拷锟脚猴拷 预锟斤拷锟叫断达拷锟斤拷锟斤拷锟斤拷 *-----------------
         EXTI_ClearITPendingBit(EXTI_Line14);
     }
     if(SET == EXTI_GetITStatus(EXTI_Line15))
     {
-        // -----------------* DM1XA 声/反馈信号 预置中断处理函数 *-----------------
+        // -----------------* DM1XA 锟斤拷/锟斤拷锟斤拷锟脚猴拷 预锟斤拷锟叫断达拷锟斤拷锟斤拷锟斤拷 *-----------------
         dm1xa_sound_callback();
-        // -----------------* DM1XA 声/反馈信号 预置中断处理函数 *-----------------
+        // -----------------* DM1XA 锟斤拷/锟斤拷锟斤拷锟脚猴拷 预锟斤拷锟叫断达拷锟斤拷锟斤拷锟斤拷 *-----------------
         EXTI_ClearITPendingBit(EXTI_Line15);
     }
 }
@@ -339,8 +341,8 @@ void TIM6_IRQHandler(void)
     {
         TIM_ClearITPendingBit(TIM6, TIM_IT_Update);
 
-        car_encoder_sample_1ms();  // 先获取最新速度
-        control_update_1ms();      // 再计算并输出 PWM
+        car_encoder_sample_1ms();  // 锟饺伙拷取锟斤拷锟斤拷锟劫讹拷
+        control_update_1ms();      // 锟劫硷拷锟姐并锟斤拷锟? PWM
     }
 }
 

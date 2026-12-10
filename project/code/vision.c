@@ -2,6 +2,10 @@
 
 #include <string.h>
 
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("O2")
+#endif
+
 /* 针对深色赛道上的约 20 mm 白色引导线设置的经验阈值，实车需再标定。 */
 #define MIN_RUN_PIXELS       2
 #define NORMAL_RUN_MAX      38
@@ -14,6 +18,7 @@
 #define RING_CLEAR_FRAMES    5
 #define RING_COOLDOWN_FRAMES 60
 #define RING_TIMEOUT_FRAMES  500
+#define RING_EXIT_DISTANCE_PERCENT 100 /* 达到实测一圈后允许寻找对侧出口 */
 #define DEFAULT_PREVIEW     60
 #define SPARSE_CORNER_TRACK_FRAMES 4
 #define CORNER_HOLD_FRAMES   3
@@ -22,6 +27,27 @@
 #define PREVIEW_BEND_EXTRA_MAX  15
 #define PREVIEW_MIN_CONTIGUOUS_ROWS 8
 #define PREVIEW_TIP_ROWS     4
+
+/* 透视变换试验开关：按用户要求开启。
+   当前矩阵根据94×60旋正图标定并换算到188×120，须静态验证后再低速试车。
+   启用会额外占用约 2880 字节，逐像素浮点除法也可能影响处理帧率。 */
+#ifndef VISION_PERSPECTIVE_ENABLE
+#define VISION_PERSPECTIVE_ENABLE 1
+/*开关 */
+#endif
+
+#if VISION_PERSPECTIVE_ENABLE
+/* 输出188×120 -> 旋正输入188×120。
+   RUBO逆矩阵的输入图为94×60、输出图为188×120；由于图传是对旋正
+   相机帧每隔2像素采样，故其矩阵前两行乘2、分母行保持不变。
+   方纸与车身中心的对齐尚未确认，必须核验中心及左右方向。 */
+static const float perspective_matrix[3][3] = {
+    {1.033720f, -0.289196f,  1.156782f},
+    {0.000000f,  0.781444f, -11.690892f},
+    {0.000000f, -0.003077f,  1.046027f}
+};
+static uint8_t perspective_mask[VISION_MAX_H][VISION_MASK_STRIDE];
+#endif
 
 typedef struct
 {
@@ -47,6 +73,79 @@ uint8_t vision_binary_get(const vision_result_t *r, uint16_t x, uint16_t y)
 {
     if (!r || x >= VISION_MAX_W || y >= VISION_MAX_H) return 0;
     return (uint8_t)((r->mask[y][x >> 3] >> (x & 7)) & 1u);
+}
+
+/* 输出图坐标反查旋正后二值图坐标；越界或分母过小返回0。 */
+static int perspective_source(const float matrix[3][3], int x, int y,
+                              int width, int height, int *source_x, int *source_y)
+{
+    float denominator = matrix[2][0] * x + matrix[2][1] * y + matrix[2][2];
+    float inverse, sx, sy;
+    if (!(denominator > 0.000001f || denominator < -0.000001f)) return 0;
+    /* x、y共用一个分母：只求一次倒数，减少逐像素浮点除法。 */
+    inverse = 1.0f / denominator;
+    sx = (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2]) * inverse;
+    sy = (matrix[1][0] * x + matrix[1][1] * y + matrix[1][2]) * inverse;
+    if (!(sx >= 0.0f && sx < width && sy >= 0.0f && sy < height)) return 0;
+    *source_x = (int)sx;
+    *source_y = (int)sy;
+    return 1;
+}
+
+uint8_t vision_perspective_binary(const vision_result_t *r,
+    uint16_t width, uint16_t height, const float matrix[3][3],
+    uint8_t out[VISION_MAX_H][VISION_MASK_STRIDE])
+{
+    uint16_t x, y;
+    if (!r || !matrix || !out || !width || !height ||
+        width > VISION_MAX_W || height > VISION_MAX_H || &out[0][0] == &r->mask[0][0])
+        return 0;
+    memset(out, 0, VISION_MAX_H * VISION_MASK_STRIDE);
+    for (y = 0; y < height; ++y)
+    {
+        /* 若分母不随x变化，一整行共用倒数；这是常见的水平对称标定矩阵。
+           其他矩阵使用逐点计算，不假设所有标定图都水平对称。 */
+        float denominator = matrix[2][1] * y + matrix[2][2];
+        int row_constant = matrix[2][0] == 0.0f;
+        int row_const_y = row_constant && matrix[1][0] == 0.0f;
+        float inverse = 0.0f;
+        int const_source_y = 0;
+        if (row_constant)
+        {
+            if (!(denominator > 0.000001f || denominator < -0.000001f)) continue;
+            inverse = 1.0f / denominator;
+            if (row_const_y)
+            {
+                float sy = (matrix[1][1] * y + matrix[1][2]) * inverse;
+                if (!(sy >= 0.0f && sy < height)) continue;
+                const_source_y = (int)sy;
+            }
+        }
+        for (x = 0; x < width; ++x)
+        {
+            int source_x, source_y;
+            if (row_const_y)
+            {
+                float sx = (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2]) * inverse;
+                if (!(sx >= 0.0f && sx < width)) continue;
+                source_x = (int)sx;
+                source_y = const_source_y;
+            }
+            else if (row_constant)
+            {
+                float sx = (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2]) * inverse;
+                float sy = (matrix[1][0] * x + matrix[1][1] * y + matrix[1][2]) * inverse;
+                if (!(sx >= 0.0f && sx < width && sy >= 0.0f && sy < height)) continue;
+                source_x = (int)sx;
+                source_y = (int)sy;
+            }
+            else if (!perspective_source(matrix, x, y, width, height, &source_x, &source_y))
+                continue;
+            if ((r->mask[source_y][source_x >> 3] >> (source_x & 7)) & 1u)
+                out[y][x >> 3] |= (uint8_t)(1u << (x & 7));
+        }
+    }
+    return 1;
 }
 
 static int white(const vision_result_t *r, int x, int y)
@@ -159,48 +258,75 @@ static int row_runs(const vision_result_t *r, int w, int y,
     return n;
 }
 
-/* 中央引导线持续存在时，统计其旁边是否出现稳定的左/右支线，作为环岛提示。 */
+/* 先从车前向远处追当前主线，再按每行主线位置寻找侧支线。
+   用侧线相对主线的间距变化区分分支和平行邻线，容忍车身偏位和偏航。 */
 static int ring_hint(const vision_result_t *r, int w, int h, int track_x)
 {
     int left = 0, right = 0, y;
     int left_min = w, left_max = 0, right_min = w, right_max = 0;
-    for (y = h / 4; y < h * 4 / 5; ++y)
+    int prev = track_x, anchored = 0, gap = 0;
+    int origin_x = track_x, origin_y = h - 2, base_x = track_x, base_y = h - 2;
+    for (y = h - 2; y >= h / 4; --y)
     {
         run_t runs[12];
         int n = row_runs(r, w, y, runs, 12);
-        int i, central = 0, left_x = -1, right_x = w;
+        int i, main_run = -1, distance = w, left_gap = w, right_gap = w;
+        int reference = prev;
+        /* 用当前帧近处主线方向预测中央延续线，避免沿 Y 岔路一侧爬升后
+           把另一侧误当环岛。轻微偏航时参考随 y 倾斜，而非固定竖线。 */
+        if (y < h * 2 / 3 && origin_y > base_y)
+            reference = base_x + (base_x - origin_x) *
+                        (base_y - y) / (origin_y - base_y);
         for (i = 0; i < n; ++i)
-            if (abs_i(runs[i].center - track_x) < w / 8 &&
-                runs[i].width <= NORMAL_RUN_MAX) central = 1;
-        if (!central) continue;
+            if (runs[i].width <= NORMAL_RUN_MAX &&
+                abs_i(runs[i].center - reference) < distance)
+            {
+                main_run = i;
+                distance = abs_i(runs[i].center - reference);
+            }
+        if (main_run < 0 || distance > (anchored ? w / 16 : w / 3))
+        {
+            /* 横向连接处允许短缺口，不能越过长断线接到另一条赛道。 */
+            if (++gap > 3 && anchored) break;
+            continue;
+        }
+        if (!anchored && y < h * 2 / 3) break;
+        if (!anchored)
+        {
+            origin_x = runs[main_run].center;
+            origin_y = y;
+        }
+        anchored = 1;
+        gap = 0;
+        prev = runs[main_run].center;
+        if (y >= h * 2 / 3) { base_x = prev; base_y = y; }
+        if (y >= h * 4 / 5) continue;
         for (i = 0; i < n; ++i)
         {
-            if (runs[i].width > NORMAL_RUN_MAX) continue;
-            if (runs[i].center < track_x - w / 7 &&
-                runs[i].center > left_x) left_x = runs[i].center;
-            if (runs[i].center > track_x + w / 7 &&
-                runs[i].center < right_x) right_x = runs[i].center;
+            int delta = runs[i].center - prev;
+            if (i == main_run || runs[i].width > NORMAL_RUN_MAX) continue;
+            if (delta < -w / 10 && -delta < left_gap) left_gap = -delta;
+            if (delta > w / 10 && delta < right_gap) right_gap = delta;
         }
-        /* 每行只取靠近主线的一个侧线，避免两条平行线的间距伪装成弯曲。 */
-        if (left_x >= 0)
+        if (left_gap < w / 2)
         {
             ++left;
-            if (left_x < left_min) left_min = left_x;
-            if (left_x > left_max) left_max = left_x;
+            if (left_gap < left_min) left_min = left_gap;
+            if (left_gap > left_max) left_max = left_gap;
         }
-        if (right_x < w)
+        if (right_gap < w / 2)
         {
             ++right;
-            if (right_x < right_min) right_min = right_x;
-            if (right_x > right_max) right_max = right_x;
+            if (right_gap < right_min) right_min = right_gap;
+            if (right_gap > right_max) right_max = right_gap;
         }
     }
     /* 邻近赛道的平行白线也能持续出现很多行，但不会向主线汇合。
        侧线在画面中的横向变化不足时不能触发环岛状态，否则会强制追到邻线。 */
     if (right >= BRANCH_ROWS_MIN && right > left + 2 &&
-        right_max - right_min >= w / 16) return 1;
+        right_min <= w / 4 && right_max - right_min >= w / 16) return 1;
     if (left >= BRANCH_ROWS_MIN && left > right + 2 &&
-        left_max - left_min >= w / 16) return -1;
+        left_min <= w / 4 && left_max - left_min >= w / 16) return -1;
     return 0;
 }
 
@@ -232,6 +358,63 @@ static int choose_run(const run_t *runs, int n, int target,
     return best;
 }
 
+/* 在白线外侧的黑色区域扶墙行走：左侧爬虫右手贴白线，右侧爬虫左手贴白线。
+   方向依次为上、右、下、左；每次检查前方和靠墙侧的斜前方。
+   每行只记第一次遇到的边界，避免绕过拐点后回走覆盖原路径。 */
+static void maze_walk(const vision_result_t *r, int w, int h,
+                      int x, int y, int hand, int16_t *edge)
+{
+    static const int8_t dx[4] = {0, 1, 0, -1};
+    static const int8_t dy[4] = {-1, 0, 1, 0};
+    int dir = 0, start_x = x, start_y = y, turns = 0, steps;
+    int budget = 4 * (w + h);
+    for (steps = 0; steps < budget; ++steps)
+    {
+        int side = (dir + hand + 4) & 3;
+        int wx = x + dx[side], wy = y + dy[side];
+        int fx = x + dx[dir], fy = y + dy[dir];
+        int ax = fx + dx[side], ay = fy + dy[side];
+        if (wx >= 0 && wx < w && wy >= 0 && wy < h && white(r, wx, wy) && edge[wy] < 0)
+            edge[wy] = (int16_t)wx;
+        if (fx <= 0 || fx >= w - 1 || fy <= 0 || fy >= h - 1) break;
+        if (white(r, fx, fy))
+        {
+            dir = (dir - hand + 4) & 3;
+            if (++turns >= 4) break;
+        }
+        else if (ax > 0 && ax < w - 1 && ay > 0 && ay < h - 1 && !white(r, ax, ay))
+        {
+            x = ax; y = ay; dir = side; turns = 0;
+        }
+        else
+        {
+            x = fx; y = fy; turns = 0;
+        }
+        if (steps > 0 && x == start_x && y == start_y && dir == 0) break;
+    }
+}
+
+/* 底部只扫描以找到种子白线；后续由左右两个迷宫爬虫沿其边界前进。 */
+static int maze_trace(const vision_result_t *r, int w, int h, int target,
+                      int16_t *left, int16_t *right)
+{
+    int y;
+    for (y = 0; y < h; ++y) left[y] = right[y] = -1;
+    for (y = h - 2; y >= h * 2 / 3; --y)
+    {
+        run_t runs[16];
+        int n = row_runs(r, w, y, runs, 16);
+        int pick = choose_run(runs, n, target, 0, 0, w);
+        if (pick < 0 || runs[pick].width > NORMAL_RUN_MAX ||
+            abs_i(runs[pick].center - target) > w / 3) continue;
+        if (runs[pick].left <= 1 || runs[pick].right >= w - 2) continue;
+        maze_walk(r, w, h, runs[pick].left - 1, y, 1, left);
+        maze_walk(r, w, h, runs[pick].right + 1, y, -1, right);
+        return 1;
+    }
+    return 0;
+}
+
 void vision_init(vision_context_t *ctx)
 {
     if (!ctx) return;
@@ -261,6 +444,14 @@ void vision_set_ring_perimeter(vision_context_t *ctx, uint32_t counts)
     if (ctx) ctx->ring_perimeter_counts = counts;
 }
 
+static int ring_lap_complete(const vision_context_t *ctx)
+{
+    uint32_t counts = ctx->ring_perimeter_counts;
+    uint32_t minimum = counts / 100u * RING_EXIT_DISTANCE_PERCENT +
+                       counts % 100u * RING_EXIT_DISTANCE_PERCENT / 100u;
+    return counts && ctx->distance_counts - ctx->ring_entry_counts >= minimum;
+}
+
 void vision_update_odometry(vision_context_t *ctx, int32_t left, int32_t right)
 {
     int dl, dr, forward;
@@ -280,7 +471,8 @@ void vision_update_odometry(vision_context_t *ctx, int32_t left, int32_t right)
     /* 实车左编码器前进为负、右编码器前进为正（与 car_encoder.c 一致）。
        用两轮有符号前进量的平均估计车体路程；原先取绝对值会把原地
        转向或一轮倒转也算作向前行驶，导致环岛过早到 P=3。 */
-    if (abs_i(dl) > 5000 || abs_i(dr) > 5000) return;
+    /* 高速外轮最高可达 1.40 m/s，放宽单帧跳变保护阈值避免丢里程导致环岛不退出。 */
+    if (abs_i(dl) > 20000 || abs_i(dr) > 20000) return;
     forward = (dr - dl) / 2;
     if (forward > 0) ctx->distance_counts += (uint32_t)forward;
 }
@@ -315,8 +507,10 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
     int near_split_rows = 0;
     int valid_rows = 0, roi_valid_rows = 0;
     int target, error, fork_side, retry = 0, corner_released = 0;
-    int preview_lead = 0;
-    int near_x, mid_x, far_x, preview;
+    int preview_lead = 0, corner_entry_x = -1;
+    int near_x, mid_x, far_x, preview, mid_direction, far_direction;
+    int16_t maze_left[VISION_MAX_H], maze_right[VISION_MAX_H];
+    int maze_found;
 
     if (!ctx) return;
     r = &ctx->result;
@@ -336,6 +530,11 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
     if (contrast < 18) { r->feature = VISION_LOST; return; }
     make_mask(r, gray, w, h, stride, r->threshold,
               ctx->line_polarity == VISION_LINE_DARK, ctx->rotate_180);
+#if VISION_PERSPECTIVE_ENABLE
+    /* make_mask 已经完成 180° 校正；矩阵因此按校正后的方向标定，避免重复旋转。 */
+    if (vision_perspective_binary(r, width, height, perspective_matrix, perspective_mask))
+        memcpy(r->mask, perspective_mask, sizeof(r->mask));
+#endif
     hint = ring_hint(r, w, h, clamp_i(ctx->last_center, 1, w - 2));
     ctx->last_ring_hint = (int8_t)hint;
     if (ctx->ring_phase == VISION_RING_COOLDOWN)
@@ -379,6 +578,7 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
             ctx->ring_entry_counts = ctx->distance_counts;
             ctx->ring_frames = ctx->ring_corner_count = 0;
             ctx->ring_clear_frames = ctx->ring_exit_seen = 0;
+            ctx->ring_exit_confirmed = 0;
             ctx->ring_entry_revisited = 0;
             ctx->ring_branch_active = 1;
             ctx->ring_bend_active = 0;
@@ -386,13 +586,17 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
             ctx->fork_active = 0;
         }
     }
+    /* 在本帧选线前开放出口，避免刚到一圈的这一帧短支线被白白错过。 */
+    if (ctx->ring_phase == VISION_RING_CIRCLE && ring_lap_complete(ctx))
+        ctx->ring_phase = VISION_RING_EXIT_READY;
     if (ctx->ring_phase == VISION_RING_ENTER)
         ctx->ring_side = ctx->ring_entry_side;
-    else if (ctx->ring_phase == VISION_RING_EXIT_READY && hint &&
-             hint != ctx->ring_entry_side)
+    else if (ctx->ring_phase == VISION_RING_EXIT_READY &&
+             (ctx->ring_exit_seen || (hint && hint != ctx->ring_entry_side)))
     {
         /* 一圈后再次看到侧支线时，将它作为离开环岛的出口。 */
-        ctx->ring_side = (int8_t)hint;
+        /* 出口一旦出现，保留选线侧别，不能因一帧遮挡又选回环内主线。 */
+        ctx->ring_side = (int8_t)-ctx->ring_entry_side;
         ctx->ring_exit_seen = 1;
     }
     if (ctx->ring_phase == VISION_RING_ENTER ||
@@ -417,6 +621,7 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
 track_rows:
     /* 从画面下方向上追踪白线；首次从上一帧中心开始，失败后从画面中心重试。 */
     prev = retry ? w / 2 : clamp_i(ctx->last_center, 1, w - 2);
+    maze_found = maze_trace(r, w, h, prev, maze_left, maze_right);
     near_sum = near_count = mid_sum = mid_count = far_sum = far_count = 0;
     wide_y = -1;
     wide_left = wide_right = wide_rows = widest_run = split_rows = 0;
@@ -456,6 +661,15 @@ track_rows:
                           symmetric_split_rows >= 2 &&
                           y < h * 2 / 3 && near_split_rows <= 2 ?
                           fork_side : 0, w);
+        /* 普通路段优先采用两侧爬虫共同到达的白段，即使附近出现平行线。
+           十字/直角宽段和环岛/岔路仍需原有路口识别和选支逻辑。 */
+        if (maze_found && !hint &&
+            (ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) &&
+            symmetric_split_rows < 2 && maze_left[y] >= 0 && maze_right[y] >= maze_left[y] &&
+            maze_right[y] - maze_left[y] + 1 <= NORMAL_RUN_MAX)
+            for (i = 0; i < n; ++i)
+                if (runs[i].left <= maze_left[y] && runs[i].right >= maze_right[y])
+                    { pick = i; break; }
         if (pick < 0 || abs_i(runs[pick].center - prev) > w / 3)
         {
             /* 横向白条可能覆盖原线：若它跨过预测中心，仍允许继续追踪。 */
@@ -508,6 +722,7 @@ track_rows:
         goto track_rows;
     }
     r->valid_rows = (uint8_t)valid_rows;
+    r->far_rows = (uint8_t)far_count;
     /* 保留真实有效行比例；只在有近期主线记忆且远处单侧横臂明确时允许短时续转。 */
     /* 图像最远处常在视野外；置信度以可用于追线的下方 3/4 区域为基准。 */
     r->confidence = (uint8_t)clamp_i(roi_valid_rows * 100 /
@@ -515,7 +730,7 @@ track_rows:
     if (valid_rows < h / 7 || !near_count)
     {
         if (!near_count && ctx->recent_track_frames &&
-            ctx->ring_phase == VISION_RING_IDLE &&
+            (ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) && !hint &&
             wide_y >= 0 && wide_rows <= h / 5 && widest_run >= WIDE_RUN_MIN)
         {
             int x = clamp_i(ctx->last_center, 1, w - 2);
@@ -545,6 +760,14 @@ track_rows:
     r->heading = (int16_t)(far_x - near_x);
     r->curvature = (int16_t)(far_count && mid_count ?
                              far_x - 2 * mid_x + near_x : 0);
+    mid_direction = mid_x - near_x;
+    far_direction = far_x - mid_x;
+    r->bend_strength = (uint8_t)clamp_i(
+        abs_i(mid_direction) > abs_i(far_direction) ?
+        abs_i(mid_direction) : abs_i(far_direction), 0, 100);
+    r->switchback = (uint8_t)(mid_count >= 6 && far_count >= 6 &&
+        abs_i(mid_direction) >= 6 && abs_i(far_direction) >= 6 &&
+        mid_direction * far_direction < 0);
     /* 近、中、远三段均值给出基础前瞻；低置信度时少看远处。
        普通弯道若远处主线连续可见，则按远近偏差增加前瞻，
        再取该连续线段最远的几行补一点提前量。路口、旁线、环岛
@@ -555,7 +778,7 @@ track_rows:
     if (r->confidence >= 50 && mid_count >= 6 && near_count >= 8 &&
         abs_i(r->heading) >= PREVIEW_BEND_HEADING_MIN &&
         wide_rows < 2 && split_rows < 2 &&
-        near_split_rows == 0 && !hint &&
+        near_split_rows == 0 && !hint && !r->switchback &&
         ctx->ring_phase == VISION_RING_IDLE)
     {
         int contiguous = 0, farthest = h / 2;
@@ -589,8 +812,15 @@ track_rows:
     target = near_x + r->heading * preview / 100 +
              r->curvature * preview * (100 - preview) / 10000 +
              preview_lead;
+    /* 连续反向弯先贴住近中段，远段只预告减速，避免三段平均直接切弯。
+       远区不足 6 行时也不凭零碎远线猛打方向，保留中段可见的转向趋势。 */
+    if (r->switchback || (far_count < 6 && mid_count >= 6))
+        target = near_x + mid_direction * preview / 100;
     target = clamp_i(target, 1, w - 2);
-    r->feature = VISION_STRAIGHT;
+    /* 普通弯先分类，再判断能否保持旧直角；新弯不能被临时的“直道”覆盖。 */
+    r->feature = mid_count && (r->bend_strength > 6 ||
+                 abs_i(r->heading) > 8 || abs_i(r->curvature) > 6) ?
+                 VISION_BEND : VISION_STRAIGHT;
     /* 低机位下横向白线会显得更厚；允许最多约 1/5 帧高的宽行。
        再厚的整块亮区仍不按直角处理。 */
     if (wide_y >= 0 && wide_rows >= 2 && wide_rows <= h / 5)
@@ -631,15 +861,17 @@ track_rows:
                  right_arm > left_arm + 12)
         {
             r->feature = VISION_TURN_RIGHT;
+            corner_entry_x = x;
             target = x + (wide_right - x) *
-                     clamp_i((wide_y - h / 4) * 100 / (h / 2), 20, 100) / 150;
+                     clamp_i((wide_y - h / 4) * 100 / (h / 2), 20, 100) / 250;/*改前瞻*/
         }
         else if (below >= 3 && left_arm >= 14 &&
                  left_arm > right_arm + 12)
         {
             r->feature = VISION_TURN_LEFT;
+            corner_entry_x = x;
             target = x + (wide_left - x) *
-                     clamp_i((wide_y - h / 4) * 100 / (h / 2), 20, 100) / 150;
+                     clamp_i((wide_y - h / 4) * 100 / (h / 2), 20, 100) / 250;
         }
     }
     /* 折角由远及近时逐渐增加转向量，近处最多取横臂约 2/3，
@@ -648,13 +880,16 @@ track_rows:
     if (r->feature == VISION_TURN_LEFT || r->feature == VISION_TURN_RIGHT)
     {
         int side = r->feature == VISION_TURN_LEFT ? -1 : 1;
-        if (ctx->ring_phase == VISION_RING_IDLE && !hint)
+        if ((ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) && !hint)
         {
             if (ctx->corner_side == side)
                 target = clamp_i(target, ctx->corner_target_x - CORNER_TARGET_STEP,
                                  ctx->corner_target_x + CORNER_TARGET_STEP);
             else
+            {
+                if (ctx->corner_side) r->turn_transition = 1;
                 ctx->corner_origin_x = (int16_t)near_x;
+            }
             ctx->corner_side = (int8_t)side;
             ctx->corner_target_x = (int16_t)target;
             ctx->corner_hold_frames = CORNER_HOLD_FRAMES;
@@ -662,7 +897,7 @@ track_rows:
         else ctx->corner_side = ctx->corner_hold_frames = 0;
     }
     else if (ctx->corner_side && ctx->corner_hold_frames && !hint &&
-             ctx->ring_phase == VISION_RING_IDLE &&
+             (ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) &&
              r->feature == VISION_STRAIGHT &&
              ctx->corner_side * (near_x - ctx->corner_origin_x) < w / 10)
     {
@@ -674,6 +909,7 @@ track_rows:
     else
     {
         corner_released = ctx->corner_side != 0;
+        if (corner_released) r->turn_transition = 1;
         ctx->corner_side = ctx->corner_hold_frames = 0;
     }
     if (ctx->ring_phase == VISION_RING_ENTER)
@@ -713,17 +949,20 @@ track_rows:
             if (ctx->ring_straight_frames < 3) ++ctx->ring_straight_frames;
             if (ctx->ring_straight_frames >= 3) ctx->ring_bend_active = 0;
         }
-        /* 优先用再次经过入口这个实际连接点判断已绕满一圈。
-           图像折角容易漏数，八角仅保留作未看清入口时的退路。 */
-        if (ctx->ring_perimeter_counts ?
-            ctx->distance_counts - ctx->ring_entry_counts >=
-                ctx->ring_perimeter_counts * 13u / 10u :
+        /* 非零周长按实测一圈开放出口，不再额外等 1.3 圈而错过短出口。
+           周长未标定时才用入口重访/转角数退化判断。 */
+        if (!ctx->ring_perimeter_counts &&
             (ctx->ring_entry_revisited || ctx->ring_corner_count >= 8))
             ctx->ring_phase = VISION_RING_EXIT_READY;
     }
     if (ctx->ring_phase == VISION_RING_EXIT_READY && ctx->ring_exit_seen)
     {
-        if (hint) ctx->ring_clear_frames = 0;
+        /* 看见支线还不等于已驶出：远区选线必须确实朝出口侧延伸。 */
+        if (far_count >= 4 &&
+            ctx->ring_side * (far_x - near_x) > w / 16)
+            ctx->ring_exit_confirmed = 1;
+        if (hint || !ctx->ring_exit_confirmed || r->confidence < 20)
+            ctx->ring_clear_frames = 0;
         else if (++ctx->ring_clear_frames >= RING_CLEAR_FRAMES)
         {
             ctx->ring_phase = VISION_RING_COOLDOWN;
@@ -743,8 +982,8 @@ track_rows:
             symmetric_split_rows >= BRANCH_ROWS_MIN &&
             near_split_rows <= 2)
             r->feature = VISION_FORK;
-        else if (far_count && (abs_i(r->heading) > 8 ||
-                              abs_i(r->curvature) > 6))
+        else if (mid_count && (r->bend_strength > 6 ||
+                              abs_i(r->heading) > 8 || abs_i(r->curvature) > 6))
             r->feature = VISION_BEND;
     }
     /* 岔路取已追踪支线中最远的可靠行，避免近处分叉点把平均值拉回中间。 */
@@ -762,6 +1001,22 @@ track_rows:
         for (y = h / 4; y < h / 2; ++y)
             if (r->valid[y]) { target = r->center[y]; break; }
         r->preview_percent = 100;
+    }
+
+    /* 只有本帧与入口主线相连的单侧横臂才发布角度目标。
+       环岛、岔路和沿用上一帧方向的暂态仍使用原来的判线结果。 */
+    /* 冷却只禁止重复进入环岛；出口确认后仍需识别连接在主线上的直角。
+       存在侧支线提示时继续阻止，避免把环岛出口误当成直角。 */
+    if (corner_entry_x >= 0 &&
+        (ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) && !hint &&
+        near_split_rows <= 2 && symmetric_split_rows < BRANCH_ROWS_MIN &&
+        (r->feature == VISION_TURN_LEFT || r->feature == VISION_TURN_RIGHT))
+    {
+        /* 与 error 使用同一张处理后图像的坐标；关闭透视时就是旋正图坐标。
+           这两个量是像素位置/偏差，物理转角仍由控制层和编码器计算。 */
+        r->corner_angle_deg = r->feature == VISION_TURN_LEFT ? 90 : -90;
+        r->corner_row = (uint8_t)wide_y;
+        r->corner_entry_error = (int16_t)(corner_entry_x - w / 2);
     }
 
     r->preview_x = (int16_t)target;
@@ -787,8 +1042,11 @@ track_rows:
     }
 
     error = clamp_i(target - w / 2, -w / 2, w / 2);
+    if (r->confidence >= 50 && mid_count >= 6 &&
+        abs_i(error) >= 8 && error * ctx->last_error < 0)
+        r->turn_transition = 1;
     /* 直道和普通弯道对偏差做简单平滑；急转、路口等保留即时响应。 */
-    if (!corner_released &&
+    if (!corner_released && !r->turn_transition &&
         (r->feature == VISION_STRAIGHT || r->feature == VISION_BEND))
         error = (error * 3 + ctx->last_error) / 4;
     r->error = (int16_t)error;

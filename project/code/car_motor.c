@@ -1,23 +1,14 @@
 #include "car_motor.h"
 
-// 左电机：PH 控制方向，EN 输出 PWM
-#define LEFT_MOTOR_PH_PIN       E11
+// 左右电机 EN 输出 PWM（方向引脚与前进电平见 car_motor.h）
 #define LEFT_MOTOR_EN_PWM       TIM1_PWM_MAP3_CH1_E9
-
-// 右电机：PH 控制方向，EN 输出 PWM
-#define RIGHT_MOTOR_PH_PIN      E13
 #define RIGHT_MOTOR_EN_PWM      TIM1_PWM_MAP3_CH4_E14
 
 // 左右电机使用同一个定时器，PWM 频率必须相同
 #define MOTOR_PWM_FREQ          17000
 
-
 // 当前测试程序的最大占空比：100%
 #define MOTOR_TEST_DUTY_MAX     10000
-
-// 前进方向电平，实际方向需要根据车轮转向调整
-#define LEFT_FORWARD_LEVEL      1
-#define RIGHT_FORWARD_LEVEL     0
 
 void car_motor_init(void)
 {

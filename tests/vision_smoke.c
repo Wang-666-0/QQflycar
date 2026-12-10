@@ -554,7 +554,7 @@ int main(void)
     vision_update_odometry(&vision, -32760, -32744); /* 左轮后退、右轮前进：原地转向 */
     if (vision.distance_counts != 16) ++failed;
 
-    /* 标定距离到 1.3 圈后进入待出口阶段，下一岔路才是右出口。 */
+    /* 标定距离到一整圈后才开放出口；不再额外等到 1.3 圈。 */
     clear_frame();
     vision_set_ring_perimeter(&vision, 100);
     vision_update_odometry(&vision, 0, 0);
@@ -574,12 +574,12 @@ int main(void)
         vision_process(&vision, &frame[0][0], W, H, W);
     }
     vision.ring_corner_count = 8; /* 模拟图像误数，里程未够时仍不能待出口。 */
-    vision_update_odometry(&vision, -129, 129);
+    vision_update_odometry(&vision, -99, 99);
     empty_frame();
     line(94, 0, 94, 119, 3);
     vision_process(&vision, &frame[0][0], W, H, W);
     if (vision.ring_phase != VISION_RING_CIRCLE) ++failed;
-    vision_update_odometry(&vision, -130, 130);
+    vision_update_odometry(&vision, -100, 100);
     empty_frame();
     line(94, 0, 94, 119, 3);
     vision_process(&vision, &frame[0][0], W, H, W);
@@ -607,7 +607,7 @@ int main(void)
         vision_process(&vision, &frame[0][0], W, H, W);
     }
     if (vision.ring_phase != VISION_RING_CIRCLE) ++failed;
-    vision_update_odometry(&vision, -130, 130);
+    vision_update_odometry(&vision, -100, 100);
     empty_frame();
     line(94, 0, 94, 119, 3);
     vision_process(&vision, &frame[0][0], W, H, W);
@@ -631,6 +631,96 @@ int main(void)
         vision.result.feature != VISION_LOST) ++failed;
     vision_process(&vision, &frame[0][0], W, H, W);
     if (vision.result.feature != VISION_LOST) ++failed;
+
+    /* 旧右直角结束后，下一左弯即使没有宽横臂也必须立即接管；左右镜像。 */
+    for (i = -1; i <= 1; i += 2)
+    {
+        clear_frame();
+        line(94, 119, 94, 70, 3);
+        line(94, 70, 94 + i * 78, 70, 3);
+        vision_process(&vision, &frame[0][0], W, H, W);
+        empty_frame();
+        line(94, 119, 94 - i * 46, 0, 3);
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.corner_side || !vision.result.turn_transition ||
+            vision.result.feature != VISION_BEND || vision.result.error * i >= -5)
+            ++failed;
+    }
+
+    /* S 弯远点回到中间时，不能把当前右弯目标算成左转，左弯同理。 */
+    for (i = -1; i <= 1; i += 2)
+    {
+        clear_frame();
+        line(94, 119, 94, 100, 3);
+        line(94, 100, 94 + i * 28, 70, 3);
+        line(94 + i * 28, 70, 94, 35, 3);
+        line(94, 35, 94, 0, 3);
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (!vision.result.switchback || vision.result.error * i <= 5)
+            ++failed;
+    }
+
+    /* 环岛入口在左右平移/偏航下都应识别；偏航的平行邻线仍不应触发。 */
+    for (i = -1; i <= 1; i += 2)
+    {
+        int offset, yaw;
+        for (offset = -18; offset <= 18; offset += 18)
+            for (yaw = -30; yaw <= 30; yaw += 30)
+            {
+                int x = 94 + offset, j;
+                clear_frame();
+                line(x, 119, x + yaw, 0, 3);
+                line(x + yaw * 39 / 119, 80,
+                     x + yaw * 54 / 119 + i * 46, 65, 3);
+                line(x + yaw * 54 / 119 + i * 46, 65,
+                     x + yaw * 79 / 119 + i * 46, 40, 3);
+                line(x + yaw * 79 / 119 + i * 46, 40,
+                     x + yaw * 94 / 119, 25, 3);
+                for (j = 0; j < 2; ++j)
+                    vision_process(&vision, &frame[0][0], W, H, W);
+                if (vision.ring_phase != VISION_RING_ENTER ||
+                    vision.ring_entry_side != i) ++failed;
+
+                clear_frame();
+                /* 两线使用相同斜率，而不是一根倾斜、一根竖直。 */
+                line(x, 119, x + yaw, 0, 3);
+                line(x + yaw * 29 / 119 + i * 42, 90,
+                     x + yaw * 89 / 119 + i * 42, 30, 3);
+                for (j = 0; j < 2; ++j)
+                    vision_process(&vision, &frame[0][0], W, H, W);
+                if (vision.ring_phase != VISION_RING_IDLE) ++failed;
+            }
+    }
+
+    /* 刚够一圈时本帧就出现出口，必须立即选线；遮挡后继续保留出口侧。 */
+    clear_frame();
+    vision_set_ring_perimeter(&vision, 100);
+    vision.ring_phase = VISION_RING_CIRCLE;
+    vision.ring_entry_side = -1;
+    vision.distance_counts = 100;
+    line(94, 0, 94, 119, 3);
+    line(94, 80, 140, 65, 3);
+    line(140, 65, 140, 40, 3);
+    line(140, 40, 94, 25, 3);
+    vision_process(&vision, &frame[0][0], W, H, W);
+    if (vision.result.feature != VISION_RING_EXIT ||
+        !vision.ring_exit_confirmed || vision.result.error <= 5) ++failed;
+    empty_frame();
+    line(94, 0, 94, 119, 3);
+    vision_process(&vision, &frame[0][0], W, H, W);
+    if (vision.ring_side != 1 || vision.result.feature != VISION_RING_EXIT)
+        ++failed;
+
+    /* 只记录过出口提示却没真正选到出口线，不能因提示消失就宣布出环。 */
+    clear_frame();
+    vision.ring_phase = VISION_RING_EXIT_READY;
+    vision.ring_entry_side = -1;
+    vision.ring_exit_seen = 1;
+    line(94, 0, 94, 119, 3);
+    for (i = 0; i < 6; ++i)
+        vision_process(&vision, &frame[0][0], W, H, W);
+    if (vision.ring_phase != VISION_RING_EXIT_READY || vision.ring_exit_confirmed)
+        ++failed;
 
     if (failed) fprintf(stderr, "%d smoke cases failed\n", failed);
     return failed ? 1 : 0;

@@ -103,8 +103,7 @@
 				"excludeResources": [
 					"${project}/components",
 					"${project}/user",
-					"${project}/Libraries",
-					"${project}/code/vision_main.c"
+					"${project}/Libraries"
 				],
 				"optimization": {
 					"level": "none",

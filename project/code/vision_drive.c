@@ -1,0 +1,303 @@
+#include "vision_drive.h"
+#include "zf_common_headfile.h"
+#include "car_encoder.h"
+#include "car_motor.h"
+#include "control.h"
+#include "vision.h"
+#include <math.h>
+
+// 全程统一 0.70 m/s 满速巡航，取消多档降速与逐帧慢爬坡
+#define FLYCAR_CRUISE_SPEED_MPS         0.70f
+#define FLYCAR_BASE_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS
+#define FLYCAR_TURN_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS
+#define FLYCAR_BEND_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS
+#define FLYCAR_RING_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS
+#define FLYCAR_TIGHT_SPEED_MPS          FLYCAR_CRUISE_SPEED_MPS
+#define FLYCAR_SHORT_VIEW_MPS           FLYCAR_CRUISE_SPEED_MPS
+
+/* 像素偏差向右为正，编码器航向向左为正。
+   直道小偏差柔和防画龙，弯道大偏差渐进放大提高 0.70 m/s 切弯响应。 */
+#define FLYCAR_STEER_DEG_PER_PX         0.235f
+#define FLYCAR_STEER_SMALL_DEG_PER_PX   0.215f
+#define FLYCAR_STEER_EXTRA_DEG_PER_PX   0.100f
+#define FLYCAR_STEER_BOOST_START_PX     10.0f
+#define FLYCAR_STEER_BOOST_SPAN_PX      40.0f
+#define FLYCAR_STEER_DEADBAND_PX        2
+#define FLYCAR_TRACK_M                  0.1634f
+
+/* 0.70 m/s 全速圆弧过直角：提前至 68 行入弯，内轮最低 0.0 m/s 免换向顿挫。 */
+#define FLYCAR_CORNER_ENTRY_ROW         (17 * MT9V03X_H / 30)
+#define FLYCAR_CORNER_CONFIRM_FRAMES    2
+#define FLYCAR_CORNER_RECENTER_FRAMES   4  /* 出弯后近处线校正的最多帧数 */
+#define FLYCAR_NEXT_CORNER_ROW_MARGIN    8  /* 新同向角比入弯时的旧角点远至少 8 行 */
+#define FLYCAR_CORNER_FORWARD_MPS       FLYCAR_CRUISE_SPEED_MPS
+#define FLYCAR_CORNER_MIN_WHEEL_MPS     0.0f
+#define FLYCAR_CORNER_EXIT_DEG          24.0f
+#define FLYCAR_CORNER_OBTUSE_EXIT_DEG   55.0f  // 已转过至少 35° 且正对长直线时，允许 120°/135° 折线提前回接
+#define FLYCAR_CORNER_ALIGN_DEG          8.0f
+#define FLYCAR_CORNER_EXIT_ERROR_PX     26
+#define FLYCAR_CORNER_OBTUSE_ERROR_PX   12
+#define FLYCAR_CORNER_OBTUSE_HEADING_PX 10
+#define FLYCAR_CORNER_TRAVEL_COUNTS     34000u // 约 0.40 m，覆盖 0.70 m/s 切线圆弧过弯及出弯找线
+
+#define FLYCAR_MIN_CONFIDENCE           15
+#define FLYCAR_PREVIEW_PERCENT          60
+#define FLYCAR_CAMERA_ROTATE_180        1
+#define FLYCAR_LINE_POLARITY            VISION_LINE_BRIGHT
+#define FLYCAR_RING_PERIMETER_COUNTS    151000u // 六边形约 1.8 m，实车测一圈后修正
+
+typedef enum
+{
+    CORNER_FOLLOW,
+    CORNER_APPROACH,
+    CORNER_TURNING,
+    CORNER_REACQUIRE
+} corner_phase_t;
+
+static vision_context_t vision;
+static uint8 motor_enabled;
+static corner_phase_t corner_phase;
+static int8_t corner_target_deg;
+static uint8 corner_frames;
+static uint8 corner_row;
+static uint8 corner_recenter_frames;
+static int16_t corner_entry_error;
+static float corner_heading_deg;
+static uint32 corner_start_counts;
+
+static void clear_corner(void)
+{
+    corner_phase = CORNER_FOLLOW;
+    corner_target_deg = 0;
+    corner_frames = 0;
+    corner_row = 0;
+}
+
+static void reset_vision(void)
+{
+    vision_init(&vision);
+    vision_set_line_polarity(&vision, FLYCAR_LINE_POLARITY);
+    vision_set_rotate_180(&vision, FLYCAR_CAMERA_ROTATE_180);
+    vision_set_preview(&vision, FLYCAR_PREVIEW_PERCENT);
+    vision_set_ring_perimeter(&vision, FLYCAR_RING_PERIMETER_COUNTS);
+    clear_corner();
+    corner_recenter_frames = 0;
+}
+
+static uint8 track_visible(const vision_result_t *r)
+{
+    return r->feature != VISION_LOST && !r->sparse_corner &&
+           r->confidence >= FLYCAR_MIN_CONFIDENCE;
+}
+
+static int8_t corner_direction(const vision_result_t *r)
+{
+    return r->feature == VISION_TURN_LEFT ? 90 :
+           r->feature == VISION_TURN_RIGHT ? -90 : 0;
+}
+
+/* 小误差柔和稳住 0.70 m/s 直道，大误差渐进增强转向力矩以不减速平滑切入弯道/环岛。 */
+static float steer_angle_from_error(int16_t error_px)
+{
+    float abs_px = fabsf((float)error_px);
+    float boost = (abs_px - FLYCAR_STEER_BOOST_START_PX) / FLYCAR_STEER_BOOST_SPAN_PX;
+    boost = fminf(fmaxf(boost, 0.0f), 1.0f);
+    return (float)error_px *
+           (FLYCAR_STEER_SMALL_DEG_PER_PX + FLYCAR_STEER_EXTRA_DEG_PER_PX * boost);
+}
+
+/* 已锁定的转角由编码器航向控制，到出弯区域后才允许视觉收回控制权。 */
+static uint8 follow_locked_corner(const vision_result_t *r, float heading_deg)
+{
+    float remaining_deg = fabsf(corner_heading_deg - heading_deg);
+    int8_t direction = corner_direction(r);
+    uint8 next_corner = r->corner_angle_deg == -corner_target_deg;
+    int16_t error_px = next_corner ? r->corner_entry_error : r->error;
+    uint8 standard_exit = remaining_deg <= FLYCAR_CORNER_EXIT_DEG && track_visible(r) &&
+                          (!direction || next_corner) &&
+                          abs(error_px) <= FLYCAR_CORNER_EXIT_ERROR_PX;
+    /* 旧弯已基本转到位，新同向角点仍在远处时，可作为下一个弯。
+       连续两帧确认；角点过近时不假定它就是新弯。 */
+    uint8 same_side_next = remaining_deg <= FLYCAR_CORNER_ALIGN_DEG &&
+                           track_visible(r) && r->confidence >= 50 &&
+                           direction == corner_target_deg &&
+                           r->corner_angle_deg == corner_target_deg &&
+                           r->corner_row + FLYCAR_NEXT_CORNER_ROW_MARGIN < corner_row &&
+                           abs(r->corner_entry_error) <= FLYCAR_CORNER_EXIT_ERROR_PX;
+    uint8 obtuse_exit = remaining_deg <= FLYCAR_CORNER_OBTUSE_EXIT_DEG && track_visible(r) &&
+                        !direction && r->confidence >= 65 && r->far_rows >= 8 &&
+                        abs(r->error) <= FLYCAR_CORNER_OBTUSE_ERROR_PX &&
+                        abs(r->heading) <= FLYCAR_CORNER_OBTUSE_HEADING_PX;
+
+    /* 连续直角可以看到反向新弯，用新弯入口线确认已经接回赛道；
+       120°/135° 折线若误触发 90° 锁存，在转过 35° 且正对长直线后提前交回视觉。 */
+    if (standard_exit || obtuse_exit || same_side_next)
+    {
+        if (++corner_frames >= FLYCAR_CORNER_CONFIRM_FRAMES)
+        {
+            clear_corner();
+            corner_recenter_frames = FLYCAR_CORNER_RECENTER_FRAMES;
+            return 0;
+        }
+    }
+    else corner_frames = 0;
+
+    if (remaining_deg <= FLYCAR_CORNER_ALIGN_DEG) corner_phase = CORNER_REACQUIRE;
+    if (vision.distance_counts - corner_start_counts >= FLYCAR_CORNER_TRAVEL_COUNTS)
+    {
+        control_stop();
+    }
+    else
+    {
+        control_drive_heading(corner_heading_deg, FLYCAR_CORNER_FORWARD_MPS,
+                              FLYCAR_CORNER_MIN_WHEEL_MPS, FLYCAR_TRACK_M);
+    }
+    return 1;
+}
+
+static void drive_from_vision(const vision_result_t *r, float heading_deg)
+{
+    uint8 visible = track_visible(r);
+    /* 确认出环后的冷却只抑制再次入环，不能屏蔽紧接着的独立直角。 */
+    uint8 standalone_corner = (vision.ring_phase == VISION_RING_IDLE ||
+                               vision.ring_phase == VISION_RING_COOLDOWN) &&
+                              !vision.last_ring_hint;
+    uint8 fresh_corner = visible && standalone_corner && r->corner_angle_deg;
+    int16_t error_px = r->error;
+
+    if ((corner_phase == CORNER_TURNING || corner_phase == CORNER_REACQUIRE) &&
+        follow_locked_corner(r, heading_deg)) return;
+
+    if (fresh_corner)
+    {
+        if (corner_target_deg != r->corner_angle_deg)
+        {
+            corner_target_deg = r->corner_angle_deg;
+            corner_frames = 0;
+        }
+        if (corner_frames < FLYCAR_CORNER_CONFIRM_FRAMES) ++corner_frames;
+        corner_row = r->corner_row;
+        corner_entry_error = r->corner_entry_error;
+        corner_phase = CORNER_APPROACH;
+    }
+    else if (!(standalone_corner && corner_phase == CORNER_APPROACH &&
+               corner_frames >= FLYCAR_CORNER_CONFIRM_FRAMES &&
+               corner_direction(r) == corner_target_deg && (visible || r->sparse_corner)))
+    {
+        clear_corner();
+    }
+
+    /* 识别到足够近的直角即刻按 0.70 m/s 切线圆弧锁航向过弯；近角入车底时延续同侧动作。 */
+    if (corner_phase == CORNER_APPROACH && corner_frames >= FLYCAR_CORNER_CONFIRM_FRAMES &&
+        ((fresh_corner && corner_row >= FLYCAR_CORNER_ENTRY_ROW) ||
+         (r->sparse_corner && corner_row >= FLYCAR_CORNER_ENTRY_ROW - 8)))
+    {
+        corner_heading_deg = heading_deg + corner_target_deg -
+                             FLYCAR_STEER_DEG_PER_PX * corner_entry_error;
+        corner_start_counts = vision.distance_counts;
+        corner_frames = 0;
+        corner_phase = CORNER_TURNING;
+        corner_recenter_frames = 0;
+        control_drive_heading(corner_heading_deg, FLYCAR_CORNER_FORWARD_MPS,
+                              FLYCAR_CORNER_MIN_WHEEL_MPS, FLYCAR_TRACK_M);
+        return;
+    }
+
+    if (!visible)
+    {
+        clear_corner();
+        corner_recenter_frames = 0;
+        control_stop();
+        return;
+    }
+
+    if (corner_phase == CORNER_APPROACH)
+    {
+        error_px = corner_entry_error;
+    }
+
+    /* 出弯短暂使用近处可靠线位修正车身位置；仍可照常识别下一直角。
+       行数据不足时沿用原有目标，不把空行当成白线。 */
+    if (corner_recenter_frames && corner_phase == CORNER_FOLLOW)
+    {
+        int y, near_sum = 0, near_count = 0;
+        for (y = VISION_MAX_H * 2 / 3; y < VISION_MAX_H; ++y)
+        {
+            if (r->valid[y]) { near_sum += r->center[y]; ++near_count; }
+        }
+        if (near_count >= 6 && r->confidence >= 50)
+            error_px = (int16_t)((error_px + (near_sum / near_count - VISION_MAX_W / 2)) / 2);
+        --corner_recenter_frames;
+    }
+
+    if (r->feature == VISION_STRAIGHT && abs(error_px) <= FLYCAR_STEER_DEADBAND_PX)
+        error_px = 0;
+
+    // 全程直接给定 0.70 m/s 满速，外环 10 ms 更新差速，内环 1 ms 闭环驱动 PWM。
+    control_drive_heading(heading_deg - steer_angle_from_error(error_px),
+                          FLYCAR_CRUISE_SPEED_MPS, 0.0f, FLYCAR_TRACK_M);
+}
+
+uint8_t vision_drive_init(void)
+{
+    clock_init(SYSTEM_CLOCK_120M);
+    debug_init();
+    car_motor_init();
+    control_init();
+    gpio_init(B14, GPI, GPIO_HIGH, GPI_PULL_UP);
+    gpio_init(B12, GPI, GPIO_HIGH, GPI_PULL_UP);
+    gpio_init(D8,  GPI, GPIO_HIGH, GPI_PULL_UP);
+    gpio_init(TFT180_BL_PIN, GPO, GPIO_LOW, GPO_PUSH_PULL);
+    if (mt9v03x_init()) return 0;
+    car_encoder_init();
+    reset_vision();
+    motor_enabled = 0;
+    pit_ms_init(TIM6_PIT, 1);
+    return 1;
+}
+
+static uint8 read_key_code(void)
+{
+    return (gpio_get_level(B14) << 2) | (gpio_get_level(B12) << 1) | gpio_get_level(D8);
+}
+
+uint8_t vision_drive_poll(void)
+{
+    uint8 key_code = read_key_code();
+    float heading_deg;
+
+    // KEY2 停车；KEY1 消抖确认发车。未发车时仍处理图像。
+    if (motor_enabled && key_code == 0)
+    {
+        motor_enabled = 0;
+        clear_corner();
+        control_stop();
+    }
+    else if (!motor_enabled && key_code == 3)
+    {
+        system_delay_ms(20);
+        if (read_key_code() == 3)
+        {
+            reset_vision();
+            motor_enabled = 1;
+        }
+    }
+
+    if (!mt9v03x_finish_flag) return 0;
+    mt9v03x_finish_flag = 0;
+    vision_update_odometry(&vision, encoder_get_count(TIM2_ENCOEDER),
+                           encoder_get_count(TIM4_ENCOEDER));
+    control_turn_read(&heading_deg);
+    /* 出弯区域重新从当前图像找线，清除入弯横臂的历史保持。 */
+    if (corner_phase == CORNER_REACQUIRE ||
+        (corner_phase == CORNER_TURNING &&
+         fabsf(corner_heading_deg - heading_deg) <= FLYCAR_CORNER_OBTUSE_EXIT_DEG))
+    {
+        vision.corner_side = 0;
+        vision.corner_hold_frames = 0;
+        vision.recent_track_frames = 0;
+    }
+    vision_process(&vision, &mt9v03x_image[0][0], MT9V03X_W, MT9V03X_H, MT9V03X_W);
+    if (motor_enabled) drive_from_vision(&vision.result, heading_deg);
+    return 1;
+}

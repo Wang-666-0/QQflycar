@@ -58,6 +58,13 @@ typedef struct
     uint8_t confidence;        /* 下方 3/4 视野的有效扫描行占比，范围 0～100 */
     uint8_t valid_rows;
     uint8_t sparse_corner;     /* 近处白线入车底，仅远处单侧横臂支持短时直角续转 */
+    uint8_t far_rows;          /* 远区有效行数；短视野时用于降低视觉速度目标 */
+    uint8_t bend_strength;     /* 相邻近/中/远区最大横移，像素量，不是物理曲率 */
+    uint8_t switchback;        /* 中段与远段明显反向：先跟当前弯，并预告下一弯减速 */
+    uint8_t turn_transition;   /* 已解除旧直角或确认反向新目标，避免旧误差继续拖住 */
+    int8_t corner_angle_deg;   /* 本帧确认的直角，+90 左转、-90 右转、0 无 */
+    uint8_t corner_row;        /* 处理后图像中的横臂行号；透视开启时为透视图坐标 */
+    int16_t corner_entry_error;/* 处理后图像中的入口偏差，向右为正，单位像素 */
     vision_feature_t feature;
 } vision_result_t;
 
@@ -95,6 +102,7 @@ typedef struct
     uint16_t ring_frames;
     int8_t ring_entry_side;
     uint8_t ring_exit_seen;
+    uint8_t ring_exit_confirmed; /* 已选中的远区线确实朝出口侧延伸，才允许结束出环 */
     uint8_t ring_entry_revisited; /* 绕行后再次见到入口支线，允许寻找对侧出口 */
     uint8_t ring_branch_active;   /* 同一连接点连续出现在多帧时只计一次 */
     uint32_t distance_counts;  /* 前进路程累计：左轮反向、右轮正向的有符号平均 */
@@ -122,7 +130,12 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
                     uint16_t width, uint16_t height, uint16_t stride);
 /* 读取二值化结果：1 为白线像素，0 为背景。 */
 uint8_t vision_binary_get(const vision_result_t *result, uint16_t x, uint16_t y);
+/* 对已经完成摄像头方向校正的二值图做逆向透视映射。
+   matrix 将输出坐标映射到输入坐标；out 必须是独立的位图缓冲区。
+   越界位置置背景。返回 1 表示处理成功，0 表示参数无效。 */
+uint8_t vision_perspective_binary(const vision_result_t *result,
+    uint16_t width, uint16_t height, const float matrix[3][3],
+    uint8_t out[VISION_MAX_H][VISION_MASK_STRIDE]);
 /* 将识别结果转成英文短名称，便于调试输出。 */
 const char *vision_feature_name(vision_feature_t feature);
-
 #endif
