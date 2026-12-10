@@ -3,11 +3,11 @@
 
 #include "zf_common_headfile.h"
 
-// ³õÊ¼»¯×óÓÒ±àÂëÆ÷
+// åˆå§‹åŒ–å·¦å³ç¼–ç å™¨
 void car_encoder_init(void);
 
-extern volatile float car_speed_left_mps;// ×óÂÖËÙ¶È£¬µ¥Î» m/s
-extern volatile float car_speed_right_mps;// ÓÒÂÖËÙ¶È£¬µ¥Î» m/s
+extern volatile float car_speed_left_mps;// å·¦è½®é€Ÿåº¦ï¼Œå•ä½ m/s
+extern volatile float car_speed_right_mps;// å³è½®é€Ÿåº¦ï¼Œå•ä½ m/s
 
 void car_encoder_sample_1ms(void);
 #endif

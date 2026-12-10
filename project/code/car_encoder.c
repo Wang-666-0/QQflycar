@@ -1,8 +1,8 @@
 #include "car_encoder.h"
-// ×°ºÃ¹è½ºÌ¥ºóµÄÕûÂÖÍâ¾¶£¬Ôİ°´Ä£ĞÍµÄ 31 mm ¹ÀËã
+// è£…å¥½ç¡…èƒ¶èƒåçš„æ•´è½®å¤–å¾„ï¼Œæš‚æŒ‰æ¨¡å‹çš„ 31 mm ä¼°ç®—
 #define WHEEL_DIAMETER_MM 31.0f
 
-// ÊÊÓÃÓÚ 1 ms ²ÉÑù£¬¼ÆËã³öµÄËÙ¶Èµ¥Î»Îª m/s
+// é€‚ç”¨äº 1 ms é‡‡æ ·ï¼Œè®¡ç®—å‡ºçš„é€Ÿåº¦å•ä½ä¸º m/s
 #define ENCODER_SPEED_FACTOR \
     (3.1415926f * WHEEL_DIAMETER_MM / 8192.0f)
 
@@ -12,36 +12,36 @@ volatile float car_speed_right_mps = 0.0f;
 static uint16 previous_left_count = 0;
 static uint16 previous_right_count = 0;
 /*
- * ³õÊ¼»¯×óÓÒ±àÂëÆ÷
+ * åˆå§‹åŒ–å·¦å³ç¼–ç å™¨
  *
- * ×ó±àÂëÆ÷£º
+ * å·¦ç¼–ç å™¨ï¼š
  * PA0 -> TIM2 CH1
  * PA1 -> TIM2 CH2
  *
- * ÓÒ±àÂëÆ÷£º
+ * å³ç¼–ç å™¨ï¼š
  * PD12 -> TIM4 CH1
  * PD13 -> TIM4 CH2
  */
 void car_encoder_init(void)
 {
-    // ÌáÇ°´ò¿ª AFIO Ê±ÖÓ£¬¹© TIM4 Òı½ÅÖØÓ³ÉäÊ¹ÓÃ
+    // æå‰æ‰“å¼€ AFIO æ—¶é’Ÿï¼Œä¾› TIM4 å¼•è„šé‡æ˜ å°„ä½¿ç”¨
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO, ENABLE);
 
-    // ³õÊ¼»¯×ó±àÂëÆ÷£ºTIM2£¬PA0 ºÍ PA1
+    // åˆå§‹åŒ–å·¦ç¼–ç å™¨ï¼šTIM2ï¼ŒPA0 å’Œ PA1
     encoder_quad_init(
         TIM2_ENCOEDER,
         TIM2_ENCOEDER_MAP0_CH1_A0,
         TIM2_ENCOEDER_MAP0_CH2_A1
     );
 
-    // ³õÊ¼»¯ÓÒ±àÂëÆ÷£ºTIM4£¬PD12 ºÍ PD13
+    // åˆå§‹åŒ–å³ç¼–ç å™¨ï¼šTIM4ï¼ŒPD12 å’Œ PD13
     encoder_quad_init(
         TIM4_ENCOEDER,
         TIM4_ENCOEDER_MAP1_CH1_D12,
         TIM4_ENCOEDER_MAP1_CH2_D13
     );
 
-    // ³õÊ¼»¯Íê³Éºó½«¼ÆÊıÇåÁã
+    // åˆå§‹åŒ–å®Œæˆåå°†è®¡æ•°æ¸…é›¶
     encoder_clear_count(TIM2_ENCOEDER);
     encoder_clear_count(TIM4_ENCOEDER);
 
@@ -53,7 +53,7 @@ void car_encoder_init(void)
 }
 
 /*
- * 1 ms ¶¨Ê±²ÉÑù£¬¼ÆËã×óÓÒÂÖËÙ¶È
+ * 1 ms å®šæ—¶é‡‡æ ·ï¼Œè®¡ç®—å·¦å³è½®é€Ÿåº¦
  */
 void car_encoder_sample_1ms(void)
 {
@@ -63,7 +63,7 @@ void car_encoder_sample_1ms(void)
     uint16 current_right =
         (uint16)encoder_get_count(TIM4_ENCOEDER);
 
-    // °´ 16 Î»Çó²î£¬´¦Àí¼ÆÊıÆ÷»ØÈÆ£¬ÔÙ½âÊÍÎª´ø·½ÏòµÄÔöÁ¿
+    // æŒ‰ 16 ä½æ±‚å·®ï¼Œå¤„ç†è®¡æ•°å™¨å›ç»•ï¼Œå†è§£é‡Šä¸ºå¸¦æ–¹å‘çš„å¢é‡
     int16 delta_left =
         (int16)(uint16)(current_left - previous_left_count);
 

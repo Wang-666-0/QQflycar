@@ -3,19 +3,19 @@
 
 #include "zf_common_headfile.h"
 
-// ×óÓÒµç»ú·½ÏòÒı½ÅÓëÇ°½ø·½ÏòµçÆ½
+// å·¦å³ç”µæœºæ–¹å‘å¼•è„šä¸å‰è¿›æ–¹å‘ç”µå¹³
 #define LEFT_MOTOR_PH_PIN       E11
 #define RIGHT_MOTOR_PH_PIN      E13
 #define LEFT_FORWARD_LEVEL      1
 #define RIGHT_FORWARD_LEVEL     0
 
-// ³õÊ¼»¯×óÓÒµç»ú
+// åˆå§‹åŒ–å·¦å³ç”µæœº
 void car_motor_init(void);
 
-// ÉèÖÃ×óÓÒµç»úµÄ PWM Õ¼¿Õ±È
+// è®¾ç½®å·¦å³ç”µæœºçš„ PWM å ç©ºæ¯”
 void car_motor_set(uint16 left_duty, uint16 right_duty);
 
-// Í£Ö¹×óÓÒµç»ú
+// åœæ­¢å·¦å³ç”µæœº
 void car_motor_stop(void);
 
 #endif

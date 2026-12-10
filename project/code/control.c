@@ -3,49 +3,49 @@
 #include "car_encoder.h"
 #include <math.h>
 #define CONTROL_PWM_MAX ((float)PWM_DUTY_MAX)
-// µ¥ÂÖÄ¿±êËÙ¶ÈÉÏÏŞ£ºÖ§³Ö 0.70 m/s Ñ²º½Ê±ÈÔÓĞÍêÕû 0.70 m/s ²îËÙ×ªÏòÓàÁ¿
+// å•è½®ç›®æ ‡é€Ÿåº¦ä¸Šé™ï¼šæ”¯æŒ 0.70 m/s å·¡èˆªæ—¶ä»æœ‰å®Œæ•´ 0.70 m/s å·®é€Ÿè½¬å‘ä½™é‡
 #define CONTROL_TARGET_MAX_MPS 1.40f
 
-#define CONTROL_DT_S        0.001f                                                      // ¿ØÖÆÖÜÆÚ£º1 ms
-#define CONTROL_D_TAU_S     0.010f                                                      // D Ö§Â·ÂË²¨Ê±¼ä³£Êı£º10 ms
+#define CONTROL_DT_S        0.001f                                                      // æ§åˆ¶å‘¨æœŸï¼š1 ms
+#define CONTROL_D_TAU_S     0.010f                                                      // D æ”¯è·¯æ»¤æ³¢æ—¶é—´å¸¸æ•°ï¼š10 ms
 #define CONTROL_D_ALPHA \
-    (CONTROL_DT_S / (CONTROL_D_TAU_S + CONTROL_DT_S))                                   // D Ö§Â·ÂË²¨ÏµÊı
-// Ò»¸öÂÖ×ÓµÄËÙ¶È¿ØÖÆÆ÷
+    (CONTROL_DT_S / (CONTROL_D_TAU_S + CONTROL_DT_S))                                   // D æ”¯è·¯æ»¤æ³¢ç³»æ•°
+// ä¸€ä¸ªè½®å­çš„é€Ÿåº¦æ§åˆ¶å™¨
 typedef struct
 {
-    volatile float target_mps;      // Ä¿±êËÙ¶È£¬µ¥Î» m/s
+    volatile float target_mps;      // ç›®æ ‡é€Ÿåº¦ï¼Œå•ä½ m/s
 
-    float kp;             // ±ÈÀıÏµÊı
-    float ki;             // »ı·ÖÏµÊı
-    float kd;             // Î¢·ÖÏµÊı
+    float kp;             // æ¯”ä¾‹ç³»æ•°
+    float ki;             // ç§¯åˆ†ç³»æ•°
+    float kd;             // å¾®åˆ†ç³»æ•°
 
-    volatile float integral;                                // ÀÛ¼ÆÎó²î
-    volatile float last_measured_mps;                       // ÉÏÒ»´ÎÊµ²âËÙ¶È
-    volatile float d_filtered;                              // ÂË²¨ºóµÄËÙ¶È±ä»¯ÂÊ
-    volatile uint8 d_ready;                                 // ÊÇ·ñÒÑÓĞÉÏÒ»ÅÄ²âÁ¿
-    uint8 reverse_active;                                   // ÊÇ·ñÕıÔÚ·´ÏòÇı¶¯
-    uint8 near_stop_ms;                                     // Ä¿±êËÙ¶ÈÎªÁãÊ±£¬Á¬Ğø¶àÉÙºÁÃëºó²ÅÔÊĞí·´ÏòÇı¶¯
+    volatile float integral;                                // ç´¯è®¡è¯¯å·®
+    volatile float last_measured_mps;                       // ä¸Šä¸€æ¬¡å®æµ‹é€Ÿåº¦
+    volatile float d_filtered;                              // æ»¤æ³¢åçš„é€Ÿåº¦å˜åŒ–ç‡
+    volatile uint8 d_ready;                                 // æ˜¯å¦å·²æœ‰ä¸Šä¸€æ‹æµ‹é‡
+    uint8 reverse_active;                                   // æ˜¯å¦æ­£åœ¨åå‘é©±åŠ¨
+    uint8 near_stop_ms;                                     // ç›®æ ‡é€Ÿåº¦ä¸ºé›¶æ—¶ï¼Œè¿ç»­å¤šå°‘æ¯«ç§’åæ‰å…è®¸åå‘é©±åŠ¨
 } speed_pid_t;
 
-// ×óÓÒÂÖ¸÷×Ô±£´æ¿ØÖÆ×´Ì¬
+// å·¦å³è½®å„è‡ªä¿å­˜æ§åˆ¶çŠ¶æ€
 static speed_pid_t left_pid;
 static speed_pid_t right_pid;
 
-#define TURN_PERIOD_MS   10u
+#define TURN_PERIOD_MS   10u                                // è½¬å‘æ§åˆ¶å‘¨æœŸï¼š10 msï¼Œä½äº 10 ms å¯èƒ½å¯¼è‡´ç¯å²›è¿‡å¼¯æ—¶ PID è¾“å‡ºæŠ–åŠ¨
 #define TURN_DT_S        (CONTROL_DT_S * TURN_PERIOD_MS)
-#define TURN_KP          0.0200f    // 0.50 m/s »ù×¼±ÈÀıÏµÊı£¬¸ßËÙ°´Ç°ËÙÏßĞÔ²¹³¥ÇúÂÊ
-#define TURN_KI          0.0082f    // Ëø¶¨½Ç¶È¹ıÍä»ı·ÖÏµÊı£¬(m/s)/(deg*s)
-#define TURN_KD          0.00032f   // Æ«º½½ÇËÙ¶È×èÄá£¬ÒÖÖÆ 0.70 m/s ÂúËÙÖ±µÀÓë³öÍä°Ú¶¯
-#define TURN_TOL_DEG     3.0f
-#define TURN_STOP_DPS    5.0f
-#define TURN_REF_MPS     0.50f
+#define TURN_KP          0.0200f                            // 0.50 m/s åŸºå‡†æ¯”ä¾‹ç³»æ•°ï¼Œé«˜é€ŸæŒ‰å‰é€Ÿçº¿æ€§è¡¥å¿æ›²ç‡
+#define TURN_KI          0.0082f                            // é”å®šè§’åº¦è¿‡å¼¯ç§¯åˆ†ç³»æ•°ï¼Œ(m/s)/(deg*s)
+#define TURN_KD          0.00032f                           // åèˆªè§’é€Ÿåº¦é˜»å°¼ï¼ŒæŠ‘åˆ¶ 0.70 m/s æ»¡é€Ÿç›´é“ä¸å‡ºå¼¯æ‘†åŠ¨
+#define TURN_TOL_DEG     3.0f                               // ç›®æ ‡è§’åº¦å®¹å·®ï¼Œä½äºæ­¤å€¼è®¤ä¸ºå·²åˆ°è¾¾ç›®æ ‡
+#define TURN_STOP_DPS    5.0f                               // ç›®æ ‡è§’åº¦å®¹å·®å†…çš„åèˆªé€Ÿåº¦é˜ˆå€¼ï¼Œä½äºæ­¤å€¼è®¤ä¸ºå·²åœæ­¢
+#define TURN_REF_MPS     0.50f                              // å‚è€ƒé€Ÿåº¦ï¼Œä½äºæ­¤é€Ÿåº¦æ—¶ä¸ä½¿ç”¨ç§¯åˆ†ï¼Œé¿å…ä½é€Ÿè¿‡å¼¯æ—¶ç§¯åˆ†ç´¯ç§¯
 
-/* È¡ÏûÂı¼ÓËÙÅÀÆÂ£º10 ms µ¥ÅÄÖ±´ï 0.70 m/s£¬²îËÙ²½³¤ÊÊÅä 0.70 m/s Æ½»¬¿ìËÙ¹ıÍä¡£ */
-#define HEADING_ACCEL_STEP_MPS   0.350f
-#define HEADING_DECEL_STEP_MPS   0.350f
-#define HEADING_STEER_STEP_MPS   0.090f
-#define HEADING_DEADBAND_DEG     0.5f
-#define HEADING_COMMAND_AGE_MS  150u
+/* å–æ¶ˆæ…¢åŠ é€Ÿçˆ¬å¡ï¼š10 ms å•æ‹ç›´è¾¾ 0.70 m/sï¼Œå·®é€Ÿæ­¥é•¿é€‚é… 0.70 m/s å¹³æ»‘å¿«é€Ÿè¿‡å¼¯ã€‚ */
+#define HEADING_ACCEL_STEP_MPS   0.350f                     // 10 ms å†…åŠ é€Ÿæ­¥é•¿ï¼Œå•ä½ m/s
+#define HEADING_DECEL_STEP_MPS   0.350f                     // 10 ms å†…å‡é€Ÿæ­¥é•¿ï¼Œå•ä½ m/s
+#define HEADING_STEER_STEP_MPS   0.090f                     // 10 ms å†…å·®é€Ÿæ­¥é•¿ï¼Œå•ä½ m/s
+#define HEADING_DEADBAND_DEG     0.5f                       // ç›®æ ‡è§’åº¦ä¸å½“å‰è§’åº¦çš„å®¹å·®ï¼Œä½äºæ­¤å€¼è®¤ä¸ºå·²åˆ°è¾¾ç›®æ ‡
+#define HEADING_COMMAND_AGE_MS  150u                        // ç›®æ ‡è§’åº¦è¶…è¿‡æ­¤æ—¶é—´æœªæ›´æ–°åˆ™è®¤ä¸ºå¤±æ•ˆï¼Œåœæ­¢å·®é€Ÿè½¬å‘
 
 static volatile control_turn_state_t turn_state;
 static volatile float turn_angle_deg;
@@ -63,6 +63,11 @@ static float heading_min_wheel_mps;
 static float heading_forward_mps;
 static float heading_correction_mps;
 
+/**
+ * @brief å¼€å§‹è½¬å‘æ§åˆ¶
+ * @param target_deg ç›®æ ‡è§’åº¦
+ * @param track_m è½¨è¿¹åŠå¾„
+ */
 void control_turn_start(float target_deg, float track_m)
 {
     if (!isfinite(track_m) || track_m <= 0.0f || !isfinite(target_deg))
@@ -87,6 +92,11 @@ void control_turn_start(float target_deg, float track_m)
     interrupt_global_enable(irq_token);
 }
 
+/**
+ * @brief è¯»å–è½¬å‘çŠ¶æ€
+ * @param angle_deg å½“å‰è§’åº¦
+ * @return è½¬å‘çŠ¶æ€
+ */
 control_turn_state_t control_turn_read(float *angle_deg)
 {
     uint32 irq_token = interrupt_global_disable();
@@ -96,11 +106,28 @@ control_turn_state_t control_turn_read(float *angle_deg)
     return state;
 }
 
+/**
+ * @brief é™åˆ¶é€Ÿåº¦èŒƒå›´
+ * @param value å¾…é™åˆ¶çš„å€¼
+ * @param minimum æœ€å°å€¼
+ * @param maximum æœ€å¤§å€¼
+ * @return é™åˆ¶åçš„å€¼
+ */
 static float clamp_speed(float value, float minimum, float maximum)
 {
     return fminf(fmaxf(value, minimum), maximum);
 }
 
+/**
+ * @brief è½¬å‘ä¿®æ­£
+ * @param error_deg è§’åº¦è¯¯å·®
+ * @param yaw_rate_dps åèˆªè§’é€Ÿåº¦
+ * @param kp æ¯”ä¾‹ç³»æ•°
+ * @param use_integral æ˜¯å¦ä½¿ç”¨ç§¯åˆ†
+ * @param min_mps æœ€å°é€Ÿåº¦
+ * @param max_mps æœ€å¤§é€Ÿåº¦
+ * @return ä¿®æ­£åçš„é€Ÿåº¦
+ */
 static float turn_correction(float error_deg, float yaw_rate_dps,
                              float kp, uint8 use_integral,
                              float min_mps, float max_mps)
@@ -123,6 +150,13 @@ static float turn_correction(float error_deg, float yaw_rate_dps,
     return clamp_speed(pd_mps + TURN_KI * turn_integral_deg_s, min_mps, max_mps);
 }
 
+/**
+ * @brief é©¾é©¶æ§åˆ¶
+ * @param target_deg ç›®æ ‡è§’åº¦
+ * @param forward_mps å‰è¿›é€Ÿåº¦
+ * @param min_wheel_mps æœ€å°è½®é€Ÿ
+ * @param track_m è½¨è¿¹åŠå¾„
+ */
 void control_drive_heading(float target_deg, float forward_mps,
                            float min_wheel_mps, float track_m)
 {
@@ -153,8 +187,8 @@ void control_drive_heading(float target_deg, float forward_mps,
     }
     else
     {
-        /* Á¬ĞøÊÓ¾õÑ²ÏßÃ¿Ö¡Ë¢ĞÂÏà¶ÔÄ¿±ê½Ç£¬Çå¿Õ»ı·Ö·ÀÖ¹³¤Íä/»·µºÀÛ»ıÓÄÁéÆ«ÖÃ£»
-           ĞÂ½øÈëËø¶¨Ö±½ÇÊ±Ò²ÇåÁãÀúÊ·»ı·Ö£¬½öÔÚ¹Ì¶¨Ä¿±ê½Ç±£³ÖÆÚ¼äÀÛ»ı»ı·Ö¡£ */
+        /* è¿ç»­è§†è§‰å·¡çº¿æ¯å¸§åˆ·æ–°ç›¸å¯¹ç›®æ ‡è§’ï¼Œæ¸…ç©ºç§¯åˆ†é˜²æ­¢é•¿å¼¯/ç¯å²›ç´¯ç§¯å¹½çµåç½®ï¼›
+           æ–°è¿›å…¥é”å®šç›´è§’æ—¶ä¹Ÿæ¸…é›¶å†å²ç§¯åˆ†ï¼Œä»…åœ¨å›ºå®šç›®æ ‡è§’ä¿æŒæœŸé—´ç´¯ç§¯ç§¯åˆ†ã€‚ */
         heading_target_locked = 0;
         turn_integral_deg_s = 0.0f;
     }
@@ -168,6 +202,11 @@ void control_drive_heading(float target_deg, float forward_mps,
     interrupt_global_enable(irq_token);
 }
 
+/**
+ * @brief æ»šåŠ¨èˆªå‘æ›´æ–°
+ * @param error_deg è§’åº¦è¯¯å·®
+ * @param yaw_rate_dps åèˆªè§’é€Ÿåº¦
+ */
 static void rolling_heading_update(float error_deg, float yaw_rate_dps)
 {
     float kp_eff;
@@ -176,7 +215,7 @@ static void rolling_heading_update(float error_deg, float yaw_rate_dps)
     heading_forward_mps += clamp_speed(heading_target_mps - heading_forward_mps,
                                        -HEADING_DECEL_STEP_MPS, HEADING_ACCEL_STEP_MPS);
 
-    /* ÔÚÁ½Ö»ÂÖ×Ó¿ÉÊµÏÖµÄÄ¿±ê·¶Î§ÄÚ±£Áô³µÉíÇ°½ø·ÖÁ¿¡£ */
+    /* åœ¨ä¸¤åªè½®å­å¯å®ç°çš„ç›®æ ‡èŒƒå›´å†…ä¿ç•™è½¦èº«å‰è¿›åˆ†é‡ã€‚ */
     float available = fminf(CONTROL_TARGET_MAX_MPS - heading_forward_mps,
                             heading_forward_mps - heading_min_wheel_mps);
     float lower = clamp_speed(heading_correction_mps - HEADING_STEER_STEP_MPS, -available, available);
@@ -186,7 +225,7 @@ static void rolling_heading_update(float error_deg, float yaw_rate_dps)
         turn_integral_deg_s = 0.0f;
         error_deg = 0.0f;
     }
-    /* ¸ßÓÚ 0.50 m/s Ê±°´Ç°ËÙÏßĞÔ·Å´óº½Ïò±ÈÀıÔöÒæ£¬±£³ÖÏàÍ¬µÄ¼¸ºÎ×ªÏòÇúÂÊ¡£ */
+    /* é«˜äº 0.50 m/s æ—¶æŒ‰å‰é€Ÿçº¿æ€§æ”¾å¤§èˆªå‘æ¯”ä¾‹å¢ç›Šï¼Œä¿æŒç›¸åŒçš„å‡ ä½•è½¬å‘æ›²ç‡ã€‚ */
     kp_eff = TURN_KP * fmaxf(1.0f, heading_forward_mps / TURN_REF_MPS);
     locked_corner_mode = heading_target_locked;
     heading_correction_mps = turn_correction(error_deg, yaw_rate_dps,
@@ -196,6 +235,9 @@ static void rolling_heading_update(float error_deg, float yaw_rate_dps)
     right_pid.target_mps = heading_forward_mps + heading_correction_mps;
 }
 
+/**
+ * @brief è½¬å‘æ›´æ–°
+ */
 static void turn_update_1ms(void)
 {
     if (turn_state != CONTROL_TURN_RUNNING)
@@ -248,7 +290,11 @@ static void turn_update_1ms(void)
     right_pid.target_mps = speed_mps;
 }
 
-static void speed_pid_reset_state(speed_pid_t *pid)// ÖØÖÃ¿ØÖÆÆ÷×´Ì¬
+/**
+ * @brief é‡ç½®é€Ÿåº¦ PID æ§åˆ¶å™¨çŠ¶æ€
+ * @param pid æŒ‡å‘é€Ÿåº¦ PID æ§åˆ¶å™¨çš„æŒ‡é’ˆ
+ */
+static void speed_pid_reset_state(speed_pid_t *pid)
 {
     pid->integral = 0.0f;
 
@@ -257,7 +303,11 @@ static void speed_pid_reset_state(speed_pid_t *pid)// ÖØÖÃ¿ØÖÆÆ÷×´Ì¬
     pid->d_ready = 0;
 }
 
-void control_init(void)// ³õÊ¼»¯¿ØÖÆÆ÷£¬ÉèÖÃ PID ²ÎÊı
+/**
+ * @brief åˆå§‹åŒ–æ§åˆ¶æ¨¡å—
+ * @note æ­¤å‡½æ•°åº”åœ¨ç³»ç»Ÿå¯åŠ¨æ—¶è°ƒç”¨ï¼Œç”¨äºåˆå§‹åŒ–æ‰€æœ‰æ§åˆ¶ç›¸å…³çš„å‚æ•°å’ŒçŠ¶æ€
+ */
+void control_init(void)
 {
     turn_state = CONTROL_TURN_IDLE;
     heading_active = 0;
@@ -272,7 +322,7 @@ void control_init(void)// ³õÊ¼»¯¿ØÖÆÆ÷£¬ÉèÖÃ PID ²ÎÊı
 
     speed_pid_reset_state(&left_pid);
 
-    // ³õÊ¼ÖµÏàÍ¬£¬Ö®ºóÁ½Ì××´Ì¬·Ö±ğ¸üĞÂ
+    // åˆå§‹å€¼ç›¸åŒï¼Œä¹‹åä¸¤å¥—çŠ¶æ€åˆ†åˆ«æ›´æ–°
     right_pid = left_pid;
 
     gpio_set_level(LEFT_MOTOR_PH_PIN, LEFT_FORWARD_LEVEL);
@@ -281,39 +331,39 @@ void control_init(void)// ³õÊ¼»¯¿ØÖÆÆ÷£¬ÉèÖÃ PID ²ÎÊı
 }
 
 /**
- * @brief ¼ÆËãÒ»¸öÂÖ×ÓµÄ P ¿ØÖÆÊä³ö
- * @param pid Ö¸ÏòËÙ¶È PID ¿ØÖÆÆ÷µÄÖ¸Õë
- * @param measured_mps Êµ²âËÙ¶È£¬µ¥Î» m/s
- * @param ph_pin Ê¹ÄÜÒı½Å
- * @param forward_level Õı×ªµçÆ½
- * @return PWM Êä³öÖµ
+ * @brief è®¡ç®—ä¸€ä¸ªè½®å­çš„ P æ§åˆ¶è¾“å‡º
+ * @param pid æŒ‡å‘é€Ÿåº¦ PID æ§åˆ¶å™¨çš„æŒ‡é’ˆ
+ * @param measured_mps å®æµ‹é€Ÿåº¦ï¼Œå•ä½ m/s
+ * @param ph_pin ä½¿èƒ½å¼•è„š
+ * @param forward_level æ­£è½¬ç”µå¹³
+ * @return PWM è¾“å‡ºå€¼
  */
 static float speed_pid_calculate(
     speed_pid_t *pid, float measured_mps,gpio_pin_enum ph_pin, uint8 forward_level)
 {
-    float error;                                            // ËÙ¶ÈÎó²î
-    float p_term;                                           // P Ïî
-    float d_raw;                                            // D ÏîÔ­Ê¼Öµ
-    float d_term;                                           // D Ïî
-    float next_integral;                                    // »ı·ÖÏîµÄÏÂÒ»ÅÄÖµ
-    float next_output;                                      // ÏÂÒ»ÅÄÊä³öÖµ
-    float output;                                           // Êä³öÖµ
+    float error;                                            // é€Ÿåº¦è¯¯å·®
+    float p_term;                                           // P é¡¹
+    float d_raw;                                            // D é¡¹åŸå§‹å€¼
+    float d_term;                                           // D é¡¹
+    float next_integral;                                    // ç§¯åˆ†é¡¹çš„ä¸‹ä¸€æ‹å€¼
+    float next_output;                                      // ä¸‹ä¸€æ‹è¾“å‡ºå€¼
+    float output;                                           // è¾“å‡ºå€¼
 
     float target = pid->target_mps;
     uint8 reverse = target < 0.0f;
 
-    if (target == 0.0f)                                             // Ä¿±êËÙ¶ÈÎª 0 Ê±£¬Á¢¼´Çå³ı»ı·Ö²¢¹Ø±ÕÊä³ö
+    if (target == 0.0f)                                             // ç›®æ ‡é€Ÿåº¦ä¸º 0 æ—¶ï¼Œç«‹å³æ¸…é™¤ç§¯åˆ†å¹¶å…³é—­è¾“å‡º
     {
         pid->near_stop_ms = 0;
         speed_pid_reset_state(pid);
         return 0.0f;
     }
 
-    if (reverse != pid->reverse_active)                             // Ä¿±ê·½Ïò¸Ä±äÊ±£¬Á¢¼´Çå³ı»ı·Ö²¢¹Ø±ÕÊä³ö
+    if (reverse != pid->reverse_active)                             // ç›®æ ‡æ–¹å‘æ”¹å˜æ—¶ï¼Œç«‹å³æ¸…é™¤ç§¯åˆ†å¹¶å…³é—­è¾“å‡º
     {
         speed_pid_reset_state(pid);
 
-        if (measured_mps < -0.03f || measured_mps > 0.03f)          // ËÙ¶ÈÈÔÈ»²»ÎªÁã£¬ÏÈ·´ÏòÖÆ¶¯
+        if (measured_mps < -0.03f || measured_mps > 0.03f)          // é€Ÿåº¦ä»ç„¶ä¸ä¸ºé›¶ï¼Œå…ˆåå‘åˆ¶åŠ¨
         {
             pid->near_stop_ms = 0;
         }
@@ -336,7 +386,7 @@ static float speed_pid_calculate(
 
     p_term = pid->kp * error;
 
-    // Ê×´ÎÆô¶¯Ö»¼ÇÂ¼µ±Ç°ËÙ¶È£¬±ÜÃâ²úÉúĞé¼ÙµÄÎ¢·Ö³å»÷
+    // é¦–æ¬¡å¯åŠ¨åªè®°å½•å½“å‰é€Ÿåº¦ï¼Œé¿å…äº§ç”Ÿè™šå‡çš„å¾®åˆ†å†²å‡»
     if (pid->d_ready == 0)
     {
         pid->d_filtered = 0.0f;
@@ -344,23 +394,23 @@ static float speed_pid_calculate(
     }
     else
     {
-        // ¶ÔÊµ²âËÙ¶ÈÇóÎ¢·Ö
+        // å¯¹å®æµ‹é€Ÿåº¦æ±‚å¾®åˆ†
         d_raw = (measured_mps - pid->last_measured_mps)
               / CONTROL_DT_S;
 
-        // ¶ÔËÙ¶È±ä»¯ÂÊ½øĞĞÒ»½×µÍÍ¨ÂË²¨
+        // å¯¹é€Ÿåº¦å˜åŒ–ç‡è¿›è¡Œä¸€é˜¶ä½é€šæ»¤æ³¢
         pid->d_filtered += CONTROL_D_ALPHA
                          * (d_raw - pid->d_filtered);
     }
 
     pid->last_measured_mps = measured_mps;
 
-    // ×¢Òâ¸ººÅ£ºËÙ¶È¿ìËÙÔö¼ÓÊ±£¬¼õĞ¡Çı¶¯Êä³ö
+    // æ³¨æ„è´Ÿå·ï¼šé€Ÿåº¦å¿«é€Ÿå¢åŠ æ—¶ï¼Œå‡å°é©±åŠ¨è¾“å‡º
     d_term = -pid->kd * pid->d_filtered;
 
     next_integral = pid->integral + error * CONTROL_DT_S;
 
-    // »ı·Ö·À±¥ºÍÅĞ¶ÏÒ²±ØĞë°üº¬ D Ïî
+    // ç§¯åˆ†é˜²é¥±å’Œåˆ¤æ–­ä¹Ÿå¿…é¡»åŒ…å« D é¡¹
     next_output = p_term
                 + pid->ki * next_integral
                 + d_term;
@@ -387,7 +437,11 @@ static float speed_pid_calculate(
     return output;
 }
 
-// ºóĞøÓÉ 1 ms ¶¨Ê±ÖĞ¶Ïµ÷ÓÃ
+/**
+ * @brief æ¯ 1 ms æ›´æ–°ä¸€æ¬¡æ§åˆ¶
+ * @note æ­¤å‡½æ•°åº”åœ¨ 1 ms å®šæ—¶ä¸­æ–­ä¸­è°ƒç”¨
+ * @see control_update_1ms
+ */
 void control_update_1ms(void)
 {
     float left_pwm;
@@ -399,27 +453,31 @@ void control_update_1ms(void)
 
     car_motor_set((uint16)left_pwm, (uint16)right_pwm);
 }
-
-// ´ÓÖ÷Ñ­»·µ÷ÓÃ£¬ÉèÖÃ×óÓÒÂÖÄ¿±êËÙ¶È
+/**
+ * @brief è®¾ç½®ç›®æ ‡é€Ÿåº¦
+ * @param left_mps å·¦è½®ç›®æ ‡é€Ÿåº¦
+ * @param right_mps å³è½®ç›®æ ‡é€Ÿåº¦
+ * @note æ­¤å‡½æ•°åº”åœ¨ä¸»å¾ªç¯ä¸­è°ƒç”¨ï¼Œç”¨äºè®¾ç½®å·¦å³è½®çš„ç›®æ ‡é€Ÿåº¦
+ */
 void control_set_target(float left_mps, float right_mps)
 {
     uint32 irq_token;
 
-    // ´¦Àí NaN Öµ
+    // å¤„ç† NaN å€¼
     if (left_mps != left_mps) left_mps = 0.0f;
     if (right_mps != right_mps) right_mps = 0.0f;
 
     if (left_mps < -CONTROL_TARGET_MAX_MPS) left_mps = -CONTROL_TARGET_MAX_MPS;
     if (right_mps < -CONTROL_TARGET_MAX_MPS) right_mps = -CONTROL_TARGET_MAX_MPS;
 
-    // ÏŞÖÆµ÷ÊÔ½×¶ÎµÄÄ¿±êËÙ¶È
+    // é™åˆ¶è°ƒè¯•é˜¶æ®µçš„ç›®æ ‡é€Ÿåº¦
     if (left_mps > CONTROL_TARGET_MAX_MPS)
         left_mps = CONTROL_TARGET_MAX_MPS;
 
     if (right_mps > CONTROL_TARGET_MAX_MPS)
         right_mps = CONTROL_TARGET_MAX_MPS;
 
-    // ¶ÌÔİ¹Ø±ÕÖĞ¶Ï£¬³É¶ÔĞŞ¸Ä×óÓÒÄ¿±ê
+    // çŸ­æš‚å…³é—­ä¸­æ–­ï¼Œæˆå¯¹ä¿®æ”¹å·¦å³ç›®æ ‡
     irq_token = interrupt_global_disable();
 
     turn_state = CONTROL_TURN_IDLE;
@@ -430,7 +488,10 @@ void control_set_target(float left_mps, float right_mps)
     interrupt_global_enable(irq_token);
 }
 
-// ´ÓÖ÷Ñ­»·µ÷ÓÃ£¬³·ÏúÄ¿±ê²¢¹Ø±ÕÇı¶¯Êä³ö
+/**
+ * @brief åœæ­¢æ§åˆ¶
+ * @note æ­¤å‡½æ•°åº”åœ¨ä¸»å¾ªç¯ä¸­è°ƒç”¨ï¼Œç”¨äºæ’¤é”€ç›®æ ‡å¹¶å…³é—­é©±åŠ¨è¾“å‡º
+ */
 void control_stop(void)
 {
     uint32 irq_token;

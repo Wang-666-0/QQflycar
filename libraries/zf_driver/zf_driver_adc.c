@@ -1,36 +1,36 @@
 /*********************************************************************************************************************
-* CH32V307VCT6 Opensourec Library ¼´£¨CH32V307VCT6 ¿ªÔ´¿â£©ÊÇÒ»¸ö»ùÓÚ¹Ù·½ SDK ½Ó¿ÚµÄµÚÈı·½¿ªÔ´¿â
-* Copyright (c) 2022 SEEKFREE Öğ·É¿Æ¼¼
+* CH32V307VCT6 Opensourec Library å³ï¼ˆCH32V307VCT6 å¼€æºåº“ï¼‰æ˜¯ä¸€ä¸ªåŸºäºå®˜æ–¹ SDK æ¥å£çš„ç¬¬ä¸‰æ–¹å¼€æºåº“
+* Copyright (c) 2022 SEEKFREE é€é£ç§‘æŠ€
 *
-* ±¾ÎÄ¼şÊÇCH32V307VCT6 ¿ªÔ´¿âµÄÒ»²¿·Ö
+* æœ¬æ–‡ä»¶æ˜¯CH32V307VCT6 å¼€æºåº“çš„ä¸€éƒ¨åˆ†
 *
-* CH32V307VCT6 ¿ªÔ´¿â ÊÇÃâ·ÑÈí¼ş
-* Äú¿ÉÒÔ¸ù¾İ×ÔÓÉÈí¼ş»ù½ğ»á·¢²¼µÄ GPL£¨GNU General Public License£¬¼´ GNUÍ¨ÓÃ¹«¹²Ğí¿ÉÖ¤£©µÄÌõ¿î
-* ¼´ GPL µÄµÚ3°æ£¨¼´ GPL3.0£©»ò£¨ÄúÑ¡ÔñµÄ£©ÈÎºÎºóÀ´µÄ°æ±¾£¬ÖØĞÂ·¢²¼ºÍ/»òĞŞ¸ÄËü
+* CH32V307VCT6 å¼€æºåº“ æ˜¯å…è´¹è½¯ä»¶
+* æ‚¨å¯ä»¥æ ¹æ®è‡ªç”±è½¯ä»¶åŸºé‡‘ä¼šå‘å¸ƒçš„ GPLï¼ˆGNU General Public Licenseï¼Œå³ GNUé€šç”¨å…¬å…±è®¸å¯è¯ï¼‰çš„æ¡æ¬¾
+* å³ GPL çš„ç¬¬3ç‰ˆï¼ˆå³ GPL3.0ï¼‰æˆ–ï¼ˆæ‚¨é€‰æ‹©çš„ï¼‰ä»»ä½•åæ¥çš„ç‰ˆæœ¬ï¼Œé‡æ–°å‘å¸ƒå’Œ/æˆ–ä¿®æ”¹å®ƒ
 *
-* ±¾¿ªÔ´¿âµÄ·¢²¼ÊÇÏ£ÍûËüÄÜ·¢»Ó×÷ÓÃ£¬µ«²¢Î´¶ÔÆä×÷ÈÎºÎµÄ±£Ö¤
-* ÉõÖÁÃ»ÓĞÒşº¬µÄÊÊÏúĞÔ»òÊÊºÏÌØ¶¨ÓÃÍ¾µÄ±£Ö¤
-* ¸ü¶àÏ¸½ÚÇë²Î¼û GPL
+* æœ¬å¼€æºåº“çš„å‘å¸ƒæ˜¯å¸Œæœ›å®ƒèƒ½å‘æŒ¥ä½œç”¨ï¼Œä½†å¹¶æœªå¯¹å…¶ä½œä»»ä½•çš„ä¿è¯
+* ç”šè‡³æ²¡æœ‰éšå«çš„é€‚é”€æ€§æˆ–é€‚åˆç‰¹å®šç”¨é€”çš„ä¿è¯
+* æ›´å¤šç»†èŠ‚è¯·å‚è§ GPL
 *
-* ÄúÓ¦¸ÃÔÚÊÕµ½±¾¿ªÔ´¿âµÄÍ¬Ê±ÊÕµ½Ò»·İ GPL µÄ¸±±¾
-* Èç¹ûÃ»ÓĞ£¬Çë²ÎÔÄ<https://www.gnu.org/licenses/>
+* æ‚¨åº”è¯¥åœ¨æ”¶åˆ°æœ¬å¼€æºåº“çš„åŒæ—¶æ”¶åˆ°ä¸€ä»½ GPL çš„å‰¯æœ¬
+* å¦‚æœæ²¡æœ‰ï¼Œè¯·å‚é˜…<https://www.gnu.org/licenses/>
 *
-* ¶îÍâ×¢Ã÷£º
-* ±¾¿ªÔ´¿âÊ¹ÓÃ GPL3.0 ¿ªÔ´Ğí¿ÉÖ¤Ğ­Òé ÒÔÉÏĞí¿ÉÉêÃ÷ÎªÒëÎÄ°æ±¾
-* Ğí¿ÉÉêÃ÷Ó¢ÎÄ°æÔÚ libraries/doc ÎÄ¼ş¼ĞÏÂµÄ GPL3_permission_statement.txt ÎÄ¼şÖĞ
-* Ğí¿ÉÖ¤¸±±¾ÔÚ libraries ÎÄ¼ş¼ĞÏÂ ¼´¸ÃÎÄ¼ş¼ĞÏÂµÄ LICENSE ÎÄ¼ş
-* »¶Ó­¸÷Î»Ê¹ÓÃ²¢´«²¥±¾³ÌĞò µ«ĞŞ¸ÄÄÚÈİÊ±±ØĞë±£ÁôÖğ·É¿Æ¼¼µÄ°æÈ¨ÉùÃ÷£¨¼´±¾ÉùÃ÷£©
+* é¢å¤–æ³¨æ˜ï¼š
+* æœ¬å¼€æºåº“ä½¿ç”¨ GPL3.0 å¼€æºè®¸å¯è¯åè®® ä»¥ä¸Šè®¸å¯ç”³æ˜ä¸ºè¯‘æ–‡ç‰ˆæœ¬
+* è®¸å¯ç”³æ˜è‹±æ–‡ç‰ˆåœ¨ libraries/doc æ–‡ä»¶å¤¹ä¸‹çš„ GPL3_permission_statement.txt æ–‡ä»¶ä¸­
+* è®¸å¯è¯å‰¯æœ¬åœ¨ libraries æ–‡ä»¶å¤¹ä¸‹ å³è¯¥æ–‡ä»¶å¤¹ä¸‹çš„ LICENSE æ–‡ä»¶
+* æ¬¢è¿å„ä½ä½¿ç”¨å¹¶ä¼ æ’­æœ¬ç¨‹åº ä½†ä¿®æ”¹å†…å®¹æ—¶å¿…é¡»ä¿ç•™é€é£ç§‘æŠ€çš„ç‰ˆæƒå£°æ˜ï¼ˆå³æœ¬å£°æ˜ï¼‰
 *
-* ÎÄ¼şÃû³Æ          zf_driver_adc
-* ¹«Ë¾Ãû³Æ          ³É¶¼Öğ·É¿Æ¼¼ÓĞÏŞ¹«Ë¾
-* °æ±¾ĞÅÏ¢          ²é¿´ libraries/doc ÎÄ¼ş¼ĞÄÚ version ÎÄ¼ş °æ±¾ËµÃ÷
-* ¿ª·¢»·¾³          MounRiver Studio V1.8.1
-* ÊÊÓÃÆ½Ì¨          CH32V307VCT6
-* µêÆÌÁ´½Ó          https://seekfree.taobao.com/
+* æ–‡ä»¶åç§°          zf_driver_adc
+* å…¬å¸åç§°          æˆéƒ½é€é£ç§‘æŠ€æœ‰é™å…¬å¸
+* ç‰ˆæœ¬ä¿¡æ¯          æŸ¥çœ‹ libraries/doc æ–‡ä»¶å¤¹å†… version æ–‡ä»¶ ç‰ˆæœ¬è¯´æ˜
+* å¼€å‘ç¯å¢ƒ          MounRiver Studio V1.8.1
+* é€‚ç”¨å¹³å°          CH32V307VCT6
+* åº—é“ºé“¾æ¥          https://seekfree.taobao.com/
 *
-* ĞŞ¸Ä¼ÇÂ¼
-* ÈÕÆÚ                                      ×÷Õß                             ±¸×¢
-* 2022-09-15        ´óW            first version
+* ä¿®æ”¹è®°å½•
+* æ—¥æœŸ                                      ä½œè€…                             å¤‡æ³¨
+* 2022-09-15        å¤§W            first version
 ********************************************************************************************************************/
 
 #include "ch32v30x.h"
@@ -47,37 +47,37 @@ static  uint8           adc_resolution[2]   = {ADC_12BIT, ADC_12BIT};
 
 
 //-------------------------------------------------------------------------------------------------------------------
-// º¯Êı¼ò½é     ADC×ª»»Ò»´Î
-// ²ÎÊıËµÃ÷     ch              Ñ¡ÔñADCÍ¨µÀ
-// ²ÎÊıËµÃ÷     resolution      ·Ö±æÂÊ(8Î» 10Î» 12Î»)
-// ·µ»Ø²ÎÊı     void
-// Ê¹ÓÃÊ¾Àı     adc_convert(ADC_IN0_A0, ADC_8BIT);  //²É¼¯A0¶Ë¿Ú·µ»Ø8Î»·Ö±æÂÊµÄADÖµ
+// å‡½æ•°ç®€ä»‹     ADCè½¬æ¢ä¸€æ¬¡
+// å‚æ•°è¯´æ˜     ch              é€‰æ‹©ADCé€šé“
+// å‚æ•°è¯´æ˜     resolution      åˆ†è¾¨ç‡(8ä½ 10ä½ 12ä½)
+// è¿”å›å‚æ•°     void
+// ä½¿ç”¨ç¤ºä¾‹     adc_convert(ADC_IN0_A0, ADC_8BIT);  //é‡‡é›†A0ç«¯å£è¿”å›8ä½åˆ†è¾¨ç‡çš„ADå€¼
 //-------------------------------------------------------------------------------------------------------------------
 uint16 adc_convert (adc_channel_enum ch)
 {
     uint8 adc = ((ch & 0xF000) >> 12);
     uint8 adc_ch = (uint8)(ch >> 8) & 0xF;
 
-    ADC_RegularChannelConfig(adc_index[adc], adc_ch, 1, ADC_SampleTime_41Cycles5);  // Ê¹ÄÜ¶ÔÓ¦Í¨µÀ
-    ADC_SoftwareStartConvCmd(adc_index[adc], ENABLE);                               // ¿ªÊ¼Êı¾İ×ª»»
-    while(!ADC_GetFlagStatus(adc_index[adc], ADC_FLAG_EOC ));                       // µÈ´ıÊı¾İ×ª»»Íê³É
-    return ((adc_index[adc]->RDATAR) >> adc_resolution[adc]);                       // ¶ÁÈ¡Êı¾İ
+    ADC_RegularChannelConfig(adc_index[adc], adc_ch, 1, ADC_SampleTime_41Cycles5);  // ä½¿èƒ½å¯¹åº”é€šé“
+    ADC_SoftwareStartConvCmd(adc_index[adc], ENABLE);                               // å¼€å§‹æ•°æ®è½¬æ¢
+    while(!ADC_GetFlagStatus(adc_index[adc], ADC_FLAG_EOC ));                       // ç­‰å¾…æ•°æ®è½¬æ¢å®Œæˆ
+    return ((adc_index[adc]->RDATAR) >> adc_resolution[adc]);                       // è¯»å–æ•°æ®
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// º¯Êı¼ò½é     ADC×ª»»N´Î£¬Æ½¾ùÖµÂË²¨
-// ²ÎÊıËµÃ÷     ch              Ñ¡ÔñADCÍ¨µÀ
-// ²ÎÊıËµÃ÷     resolution      ·Ö±æÂÊ(8Î» 10Î» 12Î»)
-// ²ÎÊıËµÃ÷     count           ×ª»»´ÎÊı
-// ·µ»Ø²ÎÊı     void
-// Ê¹ÓÃÊ¾Àı     adc_mean_filter(ADC_IN0_A0, ADC_8BIT,5);  //²É¼¯A0¶Ë¿Ú·µ»Ø8Î»·Ö±æÂÊµÄADÖµ£¬²É¼¯Îå´ÎÈ¡Æ½¾ùÖµ
+// å‡½æ•°ç®€ä»‹     ADCè½¬æ¢Næ¬¡ï¼Œå¹³å‡å€¼æ»¤æ³¢
+// å‚æ•°è¯´æ˜     ch              é€‰æ‹©ADCé€šé“
+// å‚æ•°è¯´æ˜     resolution      åˆ†è¾¨ç‡(8ä½ 10ä½ 12ä½)
+// å‚æ•°è¯´æ˜     count           è½¬æ¢æ¬¡æ•°
+// è¿”å›å‚æ•°     void
+// ä½¿ç”¨ç¤ºä¾‹     adc_mean_filter(ADC_IN0_A0, ADC_8BIT,5);  //é‡‡é›†A0ç«¯å£è¿”å›8ä½åˆ†è¾¨ç‡çš„ADå€¼ï¼Œé‡‡é›†äº”æ¬¡å–å¹³å‡å€¼
 //-------------------------------------------------------------------------------------------------------------------
 uint16 adc_mean_filter_convert (adc_channel_enum ch, const uint8 count)
 {
     uint8 i;
     uint32 sum;
 
-    zf_assert(count);//¶ÏÑÔ´ÎÊı²»ÄÜÎª0
+    zf_assert(count);//æ–­è¨€æ¬¡æ•°ä¸èƒ½ä¸º0
 
     sum = 0;
     for(i=0; i<count; i++)
@@ -90,50 +90,50 @@ uint16 adc_mean_filter_convert (adc_channel_enum ch, const uint8 count)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// º¯Êı¼ò½é     ADC³õÊ¼»¯
-// ²ÎÊıËµÃ÷     adc_ch      adc_chÍ¨µÀ(¿ÉÑ¡Ôñ·¶Î§ÓÉzf_adc.hÄÚADC_CH_enumÃ¶¾ÙÖµÈ·¶¨)
-// ·µ»Ø²ÎÊı     void
-// Ê¹ÓÃÊ¾Àı    adc_init(ADC_IN0_A0);//³õÊ¼»¯A0Òı½ÅÎªADC¹¦ÄÜ
+// å‡½æ•°ç®€ä»‹     ADCåˆå§‹åŒ–
+// å‚æ•°è¯´æ˜     adc_ch      adc_ché€šé“(å¯é€‰æ‹©èŒƒå›´ç”±zf_adc.hå†…ADC_CH_enumæšä¸¾å€¼ç¡®å®š)
+// è¿”å›å‚æ•°     void
+// ä½¿ç”¨ç¤ºä¾‹    adc_init(ADC_IN0_A0);//åˆå§‹åŒ–A0å¼•è„šä¸ºADCåŠŸèƒ½
 //-------------------------------------------------------------------------------------------------------------------
 void adc_init (adc_channel_enum ch, adc_resolution_enum resolution)
 {
     ADC_InitTypeDef ADC_InitStructure = {0};
 
     uint8 adc = ((ch & 0xF000) >> 12);
-    gpio_init(ch&0xFF, GPI, 0, GPI_ANAOG_IN);                           // GPIO³õÊ¼»¯
+    gpio_init(ch&0xFF, GPI, 0, GPI_ANAOG_IN);                           // GPIOåˆå§‹åŒ–
 
     if(adc == 0)
     {
-        RCC_APB2PeriphClockCmd(RCC_APB2Periph_ADC1 , ENABLE );          // Ê¹ÄÜADC1Í¨µÀÊ±ÖÓ
+        RCC_APB2PeriphClockCmd(RCC_APB2Periph_ADC1 , ENABLE );          // ä½¿èƒ½ADC1é€šé“æ—¶é’Ÿ
     }
     else if(adc == 1)
     {
-        RCC_APB2PeriphClockCmd(RCC_APB2Periph_ADC2 , ENABLE );          // Ê¹ÄÜADC2Í¨µÀÊ±ÖÓ
+        RCC_APB2PeriphClockCmd(RCC_APB2Periph_ADC2 , ENABLE );          // ä½¿èƒ½ADC2é€šé“æ—¶é’Ÿ
     }
 
     RCC_ADCCLKConfig(RCC_PCLK2_Div8);
 
 
-//    if(system_clock > 84000000)  RCC_ADCCLKConfig(RCC_PCLK2_Div8);    // ÉèÖÃADC·ÖÆµÒò×Ó£¬ADC×î´óËÙÂÊ²»ÄÜ³¬¹ı14M
+//    if(system_clock > 84000000)  RCC_ADCCLKConfig(RCC_PCLK2_Div8);    // è®¾ç½®ADCåˆ†é¢‘å› å­ï¼ŒADCæœ€å¤§é€Ÿç‡ä¸èƒ½è¶…è¿‡14M
 //    else RCC_ADCCLKConfig(RCC_PCLK2_Div6);
 
     ADC_DeInit(adc_index[adc]);
-    ADC_InitStructure.ADC_Mode = ADC_Mode_Independent;                  // ADC¹¤×÷Ä£Ê½:ADC1¹¤×÷ÔÚ¶ÀÁ¢Ä£Ê½
-    ADC_InitStructure.ADC_ScanConvMode = DISABLE;                       // Ä£Êı×ª»»¹¤×÷ÔÚµ¥Í¨µÀÄ£Ê½
-    ADC_InitStructure.ADC_ContinuousConvMode = DISABLE;                 // Ä£Êı×ª»»¹¤×÷ÔÚµ¥´Î×ª»»Ä£Ê½
-    ADC_InitStructure.ADC_ExternalTrigConv = ADC_ExternalTrigConv_None; // ×ª»»ÓÉÈí¼ş¶ø²»ÊÇÍâ²¿´¥·¢Æô¶¯
-    ADC_InitStructure.ADC_DataAlign = ADC_DataAlign_Right;              // ADCÊı¾İÓÒ¶ÔÆë
-    ADC_InitStructure.ADC_NbrOfChannel = 1;                             // Ë³Ğò½øĞĞ¹æÔò×ª»»µÄADCÍ¨µÀµÄÊıÄ¿
-    ADC_Init(adc_index[adc], &ADC_InitStructure);                       // ¸ù¾İADC_InitStructÖĞÖ¸¶¨µÄ²ÎÊı³õÊ¼»¯ÍâÉèADCxµÄ¼Ä´æÆ÷
+    ADC_InitStructure.ADC_Mode = ADC_Mode_Independent;                  // ADCå·¥ä½œæ¨¡å¼:ADC1å·¥ä½œåœ¨ç‹¬ç«‹æ¨¡å¼
+    ADC_InitStructure.ADC_ScanConvMode = DISABLE;                       // æ¨¡æ•°è½¬æ¢å·¥ä½œåœ¨å•é€šé“æ¨¡å¼
+    ADC_InitStructure.ADC_ContinuousConvMode = DISABLE;                 // æ¨¡æ•°è½¬æ¢å·¥ä½œåœ¨å•æ¬¡è½¬æ¢æ¨¡å¼
+    ADC_InitStructure.ADC_ExternalTrigConv = ADC_ExternalTrigConv_None; // è½¬æ¢ç”±è½¯ä»¶è€Œä¸æ˜¯å¤–éƒ¨è§¦å‘å¯åŠ¨
+    ADC_InitStructure.ADC_DataAlign = ADC_DataAlign_Right;              // ADCæ•°æ®å³å¯¹é½
+    ADC_InitStructure.ADC_NbrOfChannel = 1;                             // é¡ºåºè¿›è¡Œè§„åˆ™è½¬æ¢çš„ADCé€šé“çš„æ•°ç›®
+    ADC_Init(adc_index[adc], &ADC_InitStructure);                       // æ ¹æ®ADC_InitStructä¸­æŒ‡å®šçš„å‚æ•°åˆå§‹åŒ–å¤–è®¾ADCxçš„å¯„å­˜å™¨
 
-    ADC_Cmd(adc_index[adc], ENABLE);                                    // Ê¹ÄÜÖ¸¶¨µÄADC1
+    ADC_Cmd(adc_index[adc], ENABLE);                                    // ä½¿èƒ½æŒ‡å®šçš„ADC1
     ADC_BufferCmd(adc_index[adc], DISABLE);                             // disable buffer
 
-    ADC_ResetCalibration(adc_index[adc]);                               // Ê¹ÄÜ¸´Î»Ğ£×¼
-    while(ADC_GetResetCalibrationStatus(adc_index[adc]));               // µÈ´ı¸´Î»Ğ£×¼½áÊø
-    ADC_StartCalibration(adc_index[adc]);                               // ¿ªÆôADĞ£×¼
-    while(ADC_GetCalibrationStatus(adc_index[adc]));                    // µÈ´ıĞ£×¼½áÊø
+    ADC_ResetCalibration(adc_index[adc]);                               // ä½¿èƒ½å¤ä½æ ¡å‡†
+    while(ADC_GetResetCalibrationStatus(adc_index[adc]));               // ç­‰å¾…å¤ä½æ ¡å‡†ç»“æŸ
+    ADC_StartCalibration(adc_index[adc]);                               // å¼€å¯ADæ ¡å‡†
+    while(ADC_GetCalibrationStatus(adc_index[adc]));                    // ç­‰å¾…æ ¡å‡†ç»“æŸ
     //ADC_BufferCmd(ADC1, ENABLE);                                      // enable buffer
 
-    adc_resolution[adc] = resolution;                                   // ¼ÇÂ¼ADC¾«¶È ½«ÔÚ²É¼¯Ê±Ê¹ÓÃ
+    adc_resolution[adc] = resolution;                                   // è®°å½•ADCç²¾åº¦ å°†åœ¨é‡‡é›†æ—¶ä½¿ç”¨
 }

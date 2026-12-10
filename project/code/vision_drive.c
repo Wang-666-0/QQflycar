@@ -7,44 +7,44 @@
 #include <math.h>
 
 // 全程统一 0.70 m/s 满速巡航，取消多档降速与逐帧慢爬坡
-#define FLYCAR_CRUISE_SPEED_MPS         0.70f
-#define FLYCAR_BASE_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS
-#define FLYCAR_TURN_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS
-#define FLYCAR_BEND_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS
-#define FLYCAR_RING_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS
-#define FLYCAR_TIGHT_SPEED_MPS          FLYCAR_CRUISE_SPEED_MPS
-#define FLYCAR_SHORT_VIEW_MPS           FLYCAR_CRUISE_SPEED_MPS
+#define FLYCAR_CRUISE_SPEED_MPS         0.70f                                                   // 满速巡航速度
+#define FLYCAR_BASE_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS                                 // 直道基础速度
+#define FLYCAR_TURN_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS                                 // 直角转弯速度
+#define FLYCAR_BEND_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS                                 // 过弯速度
+#define FLYCAR_RING_SPEED_MPS           FLYCAR_CRUISE_SPEED_MPS                                 // 环岛过弯速度
+#define FLYCAR_TIGHT_SPEED_MPS          FLYCAR_CRUISE_SPEED_MPS                                 // 过紧弯速度
+#define FLYCAR_SHORT_VIEW_MPS           FLYCAR_CRUISE_SPEED_MPS                                 // 近处短视野巡航速度
 
 /* 像素偏差向右为正，编码器航向向左为正。
    直道小偏差柔和防画龙，弯道大偏差渐进放大提高 0.70 m/s 切弯响应。 */
-#define FLYCAR_STEER_DEG_PER_PX         0.235f
-#define FLYCAR_STEER_SMALL_DEG_PER_PX   0.215f
-#define FLYCAR_STEER_EXTRA_DEG_PER_PX   0.100f
-#define FLYCAR_STEER_BOOST_START_PX     10.0f
-#define FLYCAR_STEER_BOOST_SPAN_PX      40.0f
-#define FLYCAR_STEER_DEADBAND_PX        2
-#define FLYCAR_TRACK_M                  0.1634f
+#define FLYCAR_STEER_DEG_PER_PX         0.235f                                                  // 0.70 m/s 差速转向增益，单位：度/像素
+#define FLYCAR_STEER_SMALL_DEG_PER_PX   0.215f                                                  // 0.70 m/s 小偏差柔和增益，单位：度/像素
+#define FLYCAR_STEER_EXTRA_DEG_PER_PX   0.100f                                                  // 0.70 m/s 大偏差渐进增益，单位：度/像素
+#define FLYCAR_STEER_BOOST_START_PX     10.0f                                                   // 0.70 m/s 差速转向渐进增益起始点，单位：像素
+#define FLYCAR_STEER_BOOST_SPAN_PX      40.0f                                                   // 0.70 m/s 差速转向渐进增益跨度，单位：像素
+#define FLYCAR_STEER_DEADBAND_PX        2                                                       // 0.70 m/s 差速转向死区，单位：像素
+#define FLYCAR_TRACK_M                  0.1634f                                                 // 车轮间距，单位：米
 
 /* 0.70 m/s 全速圆弧过直角：提前至 68 行入弯，内轮最低 0.0 m/s 免换向顿挫。 */
-#define FLYCAR_CORNER_ENTRY_ROW         (17 * MT9V03X_H / 30)
-#define FLYCAR_CORNER_CONFIRM_FRAMES    2
-#define FLYCAR_CORNER_RECENTER_FRAMES   4  /* 出弯后近处线校正的最多帧数 */
-#define FLYCAR_NEXT_CORNER_ROW_MARGIN    8  /* 新同向角比入弯时的旧角点远至少 8 行 */
-#define FLYCAR_CORNER_FORWARD_MPS       FLYCAR_CRUISE_SPEED_MPS
-#define FLYCAR_CORNER_MIN_WHEEL_MPS     0.0f
-#define FLYCAR_CORNER_EXIT_DEG          24.0f
-#define FLYCAR_CORNER_OBTUSE_EXIT_DEG   55.0f  // 已转过至少 35° 且正对长直线时，允许 120°/135° 折线提前回接
-#define FLYCAR_CORNER_ALIGN_DEG          8.0f
-#define FLYCAR_CORNER_EXIT_ERROR_PX     26
-#define FLYCAR_CORNER_OBTUSE_ERROR_PX   12
-#define FLYCAR_CORNER_OBTUSE_HEADING_PX 10
-#define FLYCAR_CORNER_TRAVEL_COUNTS     34000u // 约 0.40 m，覆盖 0.70 m/s 切线圆弧过弯及出弯找线
+#define FLYCAR_CORNER_ENTRY_ROW         (17 * MT9V03X_H / 30)                                   // 直角入弯行号，单位：像素行
+#define FLYCAR_CORNER_CONFIRM_FRAMES    2                                                       // 直角确认帧数，单位：帧
+#define FLYCAR_CORNER_RECENTER_FRAMES   4                                                       // 直角出弯后视觉重心回正帧数，单位：帧
+#define FLYCAR_NEXT_CORNER_ROW_MARGIN    8                                                      // 直角入弯行号与下一个角点行号的最小间隔，单位：像素行
+#define FLYCAR_CORNER_FORWARD_MPS       FLYCAR_CRUISE_SPEED_MPS                                 // 直角入弯前的前进速度，单位：米/秒
+#define FLYCAR_CORNER_MIN_WHEEL_MPS     0.0f                                                    // 直角入弯时的内轮最小速度，单位：米/秒
+#define FLYCAR_CORNER_EXIT_DEG          24.0f                                                   // 直角出弯时的航向差阈值，单位：度
+#define FLYCAR_CORNER_OBTUSE_EXIT_DEG   55.0f                                                   // 已转过至少 35° 且正对长直线时，允许 120°/135° 折线提前回接
+#define FLYCAR_CORNER_ALIGN_DEG          8.0f                                                   // 直角入弯后，连续两帧确认同向角点时的航向差阈值，单位：度
+#define FLYCAR_CORNER_EXIT_ERROR_PX     26                                                      // 直角出弯时的像素偏差阈值，单位：像素
+#define FLYCAR_CORNER_OBTUSE_ERROR_PX   12                                                      // 120°/135° 折线过弯时的像素偏差阈值，单位：像素
+#define FLYCAR_CORNER_OBTUSE_HEADING_PX 10                                                      // 120°/135° 折线过弯时的航向像素偏差阈值，单位：像素
+#define FLYCAR_CORNER_TRAVEL_COUNTS     34000u                                                  // 约 0.40 m，覆盖 0.70 m/s 切线圆弧过弯及出弯找线
 
-#define FLYCAR_MIN_CONFIDENCE           15
-#define FLYCAR_PREVIEW_PERCENT          60
-#define FLYCAR_CAMERA_ROTATE_180        1
-#define FLYCAR_LINE_POLARITY            VISION_LINE_BRIGHT
-#define FLYCAR_RING_PERIMETER_COUNTS    151000u // 六边形约 1.8 m，实车测一圈后修正
+#define FLYCAR_MIN_CONFIDENCE           15                                                      // 视觉有效扫描行占比阈值，低于此值认为赛道丢失
+#define FLYCAR_PREVIEW_PERCENT          60                                                      // 视觉前瞻比例，限制在 15～90
+#define FLYCAR_CAMERA_ROTATE_180        1                                                       // 摄像头旋转 180°，实车需根据安装方向设置
+#define FLYCAR_LINE_POLARITY            VISION_LINE_BRIGHT                                      // 视觉识别主线为亮色，实车需根据赛道颜色设置
+#define FLYCAR_RING_PERIMETER_COUNTS    151000u                                                 // 六边形约 1.8 m，实车测一圈后修正
 
 typedef enum
 {
@@ -65,6 +65,13 @@ static int16_t corner_entry_error;
 static float corner_heading_deg;
 static uint32 corner_start_counts;
 
+/*
+    视觉转角状态机：
+    1. CORNER_FOLLOW：未见角点，按航向控制前进；
+    2. CORNER_APPROACH：见角点，按航向控制前进；
+    3. CORNER_TURNING：已锁定角点，按编码器航向控制转弯；
+    4. CORNER_REACQUIRE：已转过角点，按航向控制前进，等待视觉收回控制权。
+*/
 static void clear_corner(void)
 {
     corner_phase = CORNER_FOLLOW;
@@ -73,6 +80,11 @@ static void clear_corner(void)
     corner_row = 0;
 }
 
+/**
+ * 重置视觉系统
+ * @param void
+ * @return void
+ */
 static void reset_vision(void)
 {
     vision_init(&vision);
@@ -84,18 +96,33 @@ static void reset_vision(void)
     corner_recenter_frames = 0;
 }
 
+/**
+ * 检查赛道是否可见
+ * @param r 视觉结果指针
+ * @return uint8 1表示可见，0表示不可见
+ */
 static uint8 track_visible(const vision_result_t *r)
 {
     return r->feature != VISION_LOST && !r->sparse_corner &&
            r->confidence >= FLYCAR_MIN_CONFIDENCE;
 }
 
+/**
+ * 获取转角方向
+ * @param r 视觉结果指针
+ * @return int8_t 90表示左转，-90表示右转，0表示无转角
+ */
 static int8_t corner_direction(const vision_result_t *r)
 {
     return r->feature == VISION_TURN_LEFT ? 90 :
            r->feature == VISION_TURN_RIGHT ? -90 : 0;
 }
 
+/**
+ * 根据误差计算转向角度
+ * @param error_px 误差像素值
+ * @return float 转向角度
+ */
 /* 小误差柔和稳住 0.70 m/s 直道，大误差渐进增强转向力矩以不减速平滑切入弯道/环岛。 */
 static float steer_angle_from_error(int16_t error_px)
 {
@@ -106,6 +133,12 @@ static float steer_angle_from_error(int16_t error_px)
            (FLYCAR_STEER_SMALL_DEG_PER_PX + FLYCAR_STEER_EXTRA_DEG_PER_PX * boost);
 }
 
+/**
+ * 跟随已锁定的转角
+ * @param r 视觉结果指针
+ * @param heading_deg 当前航向
+ * @return uint8 1表示继续跟随，0表示停止跟随
+ */
 /* 已锁定的转角由编码器航向控制，到出弯区域后才允许视觉收回控制权。 */
 static uint8 follow_locked_corner(const vision_result_t *r, float heading_deg)
 {
@@ -155,6 +188,12 @@ static uint8 follow_locked_corner(const vision_result_t *r, float heading_deg)
     return 1;
 }
 
+/**
+ * 从视觉结果驱动车辆
+ * @param r 视觉结果指针
+ * @param heading_deg 当前航向
+ * @return void
+ */
 static void drive_from_vision(const vision_result_t *r, float heading_deg)
 {
     uint8 visible = track_visible(r);
@@ -238,6 +277,11 @@ static void drive_from_vision(const vision_result_t *r, float heading_deg)
                           FLYCAR_CRUISE_SPEED_MPS, 0.0f, FLYCAR_TRACK_M);
 }
 
+/**
+ * 初始化视觉驱动
+ * @param void
+ * @return uint8 1表示初始化成功，0表示初始化失败
+ */
 uint8_t vision_drive_init(void)
 {
     clock_init(SYSTEM_CLOCK_120M);
@@ -261,6 +305,11 @@ static uint8 read_key_code(void)
     return (gpio_get_level(B14) << 2) | (gpio_get_level(B12) << 1) | gpio_get_level(D8);
 }
 
+/**
+ * 轮询视觉驱动
+ * @param void
+ * @return uint8 1表示有数据，0表示无数据
+ */
 uint8_t vision_drive_poll(void)
 {
     uint8 key_code = read_key_code();
