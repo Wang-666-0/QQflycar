@@ -88,7 +88,7 @@ static void make_straight(void)
         for (x = 91; x <= 97; ++x) frame[y][x] = 220;
 }
 
-/* 误入类似环岛的圈后若驶上干净长直道，应自动脱困进入冷却期并放行后续直角。 */
+/* 大环岛单条直边（如 35 帧）内绝不能提前早退为冷却期；只有真正超过大环岛直边的超长直道（55 帧）才自动脱困。 */
 static int check_circle_straight_escape(int side)
 {
     int i;
@@ -97,9 +97,12 @@ static int check_circle_straight_escape(int side)
     ctx.ring_entry_side = (int8_t)side;
     ctx.ring_perimeter_counts = 0;
     make_straight();
-    for (i = 0; i < 11; ++i)
+    for (i = 0; i < 35; ++i)
         vision_process(&ctx, &frame[0][0], 188, 120, 188);
     if (ctx.ring_phase != VISION_RING_CIRCLE) return 1;
+    for (i = 35; i < RING_ESCAPE_STRAIGHT_FRAMES - 1; ++i)
+        vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.ring_phase != VISION_RING_CIRCLE) return 4;
     vision_process(&ctx, &frame[0][0], 188, 120, 188);
     if (ctx.ring_phase != VISION_RING_COOLDOWN) return 2;
     make_corner(side);
@@ -199,6 +202,240 @@ static int check_tilted_corner(int side)
     return 0;
 }
 
+/* 小六边形环岛 30° 顶点汇合成 >38 px 宽白块（持续 6 行）时，ring_hint 仍须穿过汇合区识别入环。 */
+static int check_hexagon_merged_entry(int side)
+{
+    int i, x, y;
+    make_straight();
+    for (y = 66; y <= 71; ++y)
+    {
+        int l = side > 0 ? 91 : 46;
+        int r = side > 0 ? 142 : 97;
+        for (x = l; x <= r; ++x) frame[y][x] = 220;
+    }
+    for (y = 36; y <= 65; ++y)
+    {
+        int cx = 94 + side * (16 + (65 - y));
+        for (x = cx - 3; x <= cx + 3; ++x) frame[y][x] = 220;
+    }
+    vision_init(&ctx);
+    for (i = 0; i < 2; ++i)
+        vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.ring_phase != VISION_RING_ENTER || ctx.ring_entry_side != side)
+        return 1;
+    return 0;
+}
+
+/* 大六边形环岛从右往左（10 点钟->9 点钟，出环线仍偏左 far_x < near_x）确认出口，并识别带残留环边的紧邻直角。 */
+static int check_big_hexagon_rtl_exit_corner(void)
+{
+    int i, x, y;
+    vision_init(&ctx);
+    ctx.ring_phase = VISION_RING_EXIT_READY;
+    ctx.ring_entry_side = -1;
+    ctx.ring_lap_turned = 1;
+
+    memset(frame, 35, sizeof(frame));
+    for (y = 68; y < 120; ++y)
+        for (x = 91; x <= 97; ++x) frame[y][x] = 220;
+    for (y = 35; y <= 67; ++y)
+    {
+        /* 9 点钟出环分支（偏左但居右）与 8 点钟环内继续分支（更偏左），两者均 < near_x(94) */
+        int exit_cx = 90 - (67 - y) / 3;
+        int ring_cx = 76 - (67 - y);
+        for (x = exit_cx - 3; x <= exit_cx + 3; ++x) frame[y][x] = 220;
+        if (ring_cx >= 8)
+            for (x = ring_cx - 3; x <= ring_cx + 3; ++x) frame[y][x] = 220;
+    }
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (!ctx.ring_exit_seen || !ctx.ring_exit_confirmed) return 1;
+
+    /* 紧接着出现右转 90° Z 字连续弯（└─┐，横臂远端 x=158 处继续向上延伸直道），
+       同时左下近区（y=82..94）残留六边形左上斜边（near_split_rows > 2）。 */
+    make_corner(1);
+    for (y = 22; y <= 56; ++y)
+        for (x = 155; x <= 161; ++x) frame[y][x] = 220;
+    for (y = 82; y <= 94; ++y)
+        for (x = 52; x <= 57; ++x) frame[y][x] = 220;
+    for (i = 0; i < 2; ++i)
+        vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.ring_phase != VISION_RING_COOLDOWN ||
+        ctx.result.corner_angle_deg != -90 ||
+        !ctx.result.corner_preconfirmed) return 2;
+    return 0;
+}
+
+/* 凸字形口袋弯红圈处（含偏航导致斜屋顶带单行宽达 48 px > 38 px 的情形）应判为普通弯，
+   而出口处的 └─┐ 连续真 90° Z 字直角绝不能被误杀。 */
+static int check_mushroom_pocket_eave(int side)
+{
+    int x, y;
+    /* 1. 屋顶攀升接尖顶折返 */
+    memset(frame, 35, sizeof(frame));
+    for (y = 66; y < 120; ++y)
+        for (x = 91; x <= 97; ++x) frame[y][x] = 220;
+    for (y = 62; y <= 65; ++y)
+    {
+        int l = side > 0 ? 91 : 46;
+        int r = side > 0 ? 142 : 97;
+        for (x = l; x <= r; ++x) frame[y][x] = 220;
+    }
+    for (y = 48; y <= 61; ++y)
+    {
+        int cx = 94 + side * (42 + (61 - y) * 3 / 2);
+        for (x = cx - 3; x <= cx + 3; ++x) frame[y][x] = 220;
+    }
+    for (y = 38; y <= 47; ++y)
+    {
+        int cx = 94 + side * (62 - (47 - y) * 2);
+        for (x = cx - 3; x <= cx + 3; ++x) frame[y][x] = 220;
+    }
+    vision_init(&ctx);
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.result.corner_angle_deg != 0 ||
+        ctx.result.feature != VISION_BEND ||
+        ctx.result.error * side <= 12) return 1;
+
+    /* 2. 偏航下斜屋顶带单行切片宽达 48 px（> NORMAL_RUN_MAX=38），未见尖顶折返仍应识别为钝角斜带 */
+    memset(frame, 35, sizeof(frame));
+    for (y = 68; y < 120; ++y)
+        for (x = 91; x <= 97; ++x) frame[y][x] = 220;
+    for (y = 54; y <= 67; ++y)
+    {
+        int shift = (67 - y) * 5 / 2;
+        int start = side > 0 ? (91 + shift) : (47 - shift);
+        for (x = start; x < start + 48; ++x)
+            if (x >= 1 && x < 187) frame[y][x] = 220;
+    }
+    vision_init(&ctx);
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.result.corner_angle_deg != 0 ||
+        ctx.result.feature != VISION_BEND ||
+        ctx.result.error * side <= 12) return 3;
+
+    /* 3. 口袋弯出口 └─┐ 连续 90° Z 字真直角（远端向上接下一弯主线）必须正常输出 ±90° */
+    make_corner(-side);
+    for (y = 20; y <= 56; ++y)
+    {
+        int zx = -side > 0 ? 162 : 26;
+        for (x = zx - 3; x <= zx + 3; ++x) frame[y][x] = 220;
+    }
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.result.corner_angle_deg != (side > 0 ? 90 : -90)) return 2;
+    return 0;
+}
+
+/* 普通 IDLE 态离开口袋弯绿圈直角（对面约 43 px 处并列外扩竖颈）及 Y 岔路汇合后直角：
+   严禁误入环或被 near_split_rows 屏蔽 ±90° 锁角。 */
+static int check_idle_neighbor_dead_end_corner(int side)
+{
+    int i, x, y;
+    /* 1. 口袋弯出口：对侧约 42～56 px 处存在并列外扩竖颈（near_split_rows > 10） */
+    make_corner(side);
+    for (y = 58; y <= 102; ++y)
+    {
+        int cx = 94 - side * (42 + (102 - y) / 3);
+        for (x = cx - 3; x <= cx + 3; ++x)
+            if (x >= 1 && x < 187) frame[y][x] = 220;
+    }
+    vision_init(&ctx);
+    for (i = 0; i < 2; ++i)
+        vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.ring_phase != VISION_RING_IDLE || ctx.last_ring_hint ||
+        ctx.result.corner_angle_deg != (side > 0 ? -90 : 90)) return 1;
+
+    /* 2. Y 岔路出去后紧接断头真直角：后方 y=68..86 仍有汇合斜支线（间距 20～34 px） */
+    make_corner(side);
+    for (y = 68; y <= 86; ++y)
+    {
+        int cx = 94 - side * (20 + (y - 68));
+        for (x = cx - 2; x <= cx + 3; ++x) frame[y][x] = 220;
+    }
+    vision_init(&ctx);
+    for (i = 0; i < 2; ++i)
+        vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.ring_phase != VISION_RING_IDLE || ctx.last_ring_hint ||
+        ctx.result.corner_angle_deg != (side > 0 ? -90 : 90)) return 2;
+    return 0;
+}
+
+/* 斜向拐入短直道即遇直角（口袋弯绿圈/Y岔路出口/连续弯）：须输出正确符号的入弯主干偏航补偿角。 */
+static int check_oblique_stem_yaw(int side)
+{
+    int x, y;
+    memset(frame, 35, sizeof(frame));
+    for (y = 64; y < 118; ++y)
+    {
+        /* side > 0（右转 -90°）：车头偏左（如从 5 点钟斜入 6 点钟），主干向前向右斜（dx > 0），需补偿负角（多向右转） */
+        int cx = 94 - side * ((y - 64) / 3);
+        for (x = cx - 3; x <= cx + 3; ++x) frame[y][x] = 220;
+    }
+    for (y = 58; y <= 63; ++y)
+        for (x = side > 0 ? 91 : 16; x <= (side > 0 ? 172 : 97); ++x)
+            frame[y][x] = 220;
+    vision_init(&ctx);
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.result.corner_angle_deg != (side > 0 ? -90 : 90)) return 1;
+    if (side > 0 && ctx.result.corner_stem_yaw_deg > -12) return 2;
+    if (side < 0 && ctx.result.corner_stem_yaw_deg < 12) return 3;
+    return 0;
+}
+
+/* Y 型岔路从下往上：1) 经过底部对称分叉后，顶部人字汇合口绝不能误触发环岛，随后带右侧十字竖线的红圈直角正常锁角；
+   2) 即使中途直接放入岔路支线使人字汇合口触发未确认转角的伪环岛态，遇到红圈断头直角也应立即撤销伪环岛并输出 -90°。 */
+static int check_y_fork_merge_to_corner(int merge_side)
+{
+    int i, x, y;
+    vision_init(&ctx);
+    /* 1. 底部对称 Y 岔路 */
+    memset(frame, 35, sizeof(frame));
+    for (y = 72; y < 120; ++y)
+        for (x = 91; x <= 97; ++x) frame[y][x] = 220;
+    for (y = 32; y < 72; ++y)
+    {
+        int off = 8 + (72 - y);
+        for (x = 94 - off - 3; x <= 94 - off + 3; ++x)
+            if (x >= 1 && x < 187) frame[y][x] = 220;
+        for (x = 94 + off - 3; x <= 94 + off + 3; ++x)
+            if (x >= 1 && x < 187) frame[y][x] = 220;
+    }
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.result.feature != VISION_FORK || !ctx.fork_merge_frames) return 1;
+
+    /* 沿支线行驶 20 帧后到达顶部人字汇合口（另一支线从侧方收敛汇入） */
+    make_straight();
+    for (i = 0; i < 20; ++i)
+        vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    for (y = 60; y <= 78; ++y)
+    {
+        int cx = 94 + merge_side * (18 + (y - 60));
+        for (x = cx - 3; x <= cx + 3; ++x) frame[y][x] = 220;
+    }
+    for (i = 0; i < 4; ++i)
+        vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.ring_phase != VISION_RING_IDLE) return 2;
+
+    /* 汇合后约 25 cm 遇到红圈右转 90° 直角（右侧 x=162 处带十字贯穿竖线） */
+    make_corner(1);
+    for (y = 18; y < 118; ++y)
+        for (x = 160; x <= 165; ++x) frame[y][x] = 220;
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.result.corner_angle_deg != -90) return 3;
+
+    /* 2. 中途手放进岔路支线（未经过底部分叉），人字汇合误入未确认转角的伪环岛态，遇红圈断头直角须立即恢复 */
+    vision_init(&ctx);
+    ctx.ring_phase = VISION_RING_CIRCLE;
+    ctx.ring_entry_side = (int8_t)merge_side;
+    ctx.ring_confirmed_turn = 0;
+    make_corner(1);
+    for (y = 18; y < 118; ++y)
+        for (x = 160; x <= 165; ++x) frame[y][x] = 220;
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.ring_phase != VISION_RING_IDLE ||
+        ctx.result.corner_angle_deg != -90) return 4;
+    return 0;
+}
+
 int main(void)
 {
     int a = check_corner(-1, VISION_RING_COOLDOWN);
@@ -210,10 +447,16 @@ int main(void)
     int h = check_clean_exit_confirm(-1) || check_clean_exit_confirm(1);
     int m = check_cooldown_residual_arc(-1) || check_cooldown_residual_arc(1);
     int n = check_tilted_corner(-1) || check_tilted_corner(1);
-    if (a || b || c || d || e || f || g || h || m || n)
+    int p = check_hexagon_merged_entry(-1) || check_hexagon_merged_entry(1);
+    int q = check_big_hexagon_rtl_exit_corner();
+    int s = check_mushroom_pocket_eave(-1) || check_mushroom_pocket_eave(1);
+    int t = check_idle_neighbor_dead_end_corner(-1) || check_idle_neighbor_dead_end_corner(1);
+    int u = check_oblique_stem_yaw(-1) || check_oblique_stem_yaw(1);
+    int v = check_y_fork_merge_to_corner(-1) || check_y_fork_merge_to_corner(1);
+    if (a || b || c || d || e || f || g || h || m || n || p || q || s || t || u || v)
     {
-        printf("ring/corner failed: %d %d %d %d %d %d %d %d %d %d\n",
-               a, b, c, d, e, f, g, h, m, n);
+        printf("ring/corner failed: %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
+               a, b, c, d, e, f, g, h, m, n, p, q, s, t, u, v);
         return 1;
     }
     puts("ring cooldown corner detection: OK");

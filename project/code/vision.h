@@ -64,6 +64,7 @@ typedef struct
     uint8_t turn_transition;   /* 已解除旧直角或确认反向新目标，避免旧误差继续拖住 */
     uint8_t corner_preconfirmed;/* 出环交接时视觉已连续两帧确认同向直角，驱动层无需再等第3帧 */
     int8_t corner_angle_deg;   /* 本帧确认的直角，+90 左转、-90 右转、0 无 */
+    int8_t corner_stem_yaw_deg;/* 入弯主干线相对车头的偏航补偿角（左正右负，度），消除斜向入弯欠转 */
     uint8_t corner_row;        /* 处理后图像中的横臂行号；透视开启时为透视图坐标 */
     int16_t corner_entry_error;/* 处理后图像中的入口偏差，向右为正，单位像素 */
     vision_feature_t feature;
@@ -84,6 +85,8 @@ typedef struct
     int8_t fork_first_side;    /* 未预置路线时，记住第一次实际选择的岔路方向 */
     uint8_t fork_active;
     uint8_t fork_clear_frames;
+    uint8_t fork_merge_frames; /* 进入 Y 岔路后的汇合保护期：抑制顶部人字汇合口被误判为环岛入口 */
+    uint8_t ring_confirmed_turn;/* 编码器确认车身已向环岛侧转入足够角度，区分真环岛与岔路汇合误触发 */
     int8_t ring_side;          /* -1 左侧支线，+1 右侧支线，0 无环岛提示 */
     int8_t last_ring_hint;     /* 当前帧直接看到的侧支线，便于排查环岛入口漏检 */
     uint8_t preview_setting;   /* 用户设定的前瞻比例，限制在 15～90 */
@@ -108,6 +111,7 @@ typedef struct
     uint8_t ring_exit_corner_frames; /* 连续确认独立直角的帧数 */
     uint8_t ring_exit_straight_frames; /* 见到出口后连续无分支单线帧数，防止近接直角截断远区卡死 */
     uint8_t ring_escape_frames; /* 环内连续长直道帧数，误入类似环岛的圈后自动脱困 */
+    uint8_t ring_lap_turned;   /* 编码器累计环内转角已满大半圈，开放并偏置出口选线 */
     uint8_t ring_entry_revisited; /* 绕行后再次见到入口支线，允许寻找对侧出口 */
     uint8_t ring_branch_active;   /* 同一连接点连续出现在多帧时只计一次 */
     uint32_t distance_counts;  /* 前进路程累计：左轮反向、右轮正向的有符号平均 */

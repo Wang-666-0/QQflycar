@@ -135,6 +135,78 @@ int main(void)
     drive_from_vision(&r, heading);
     if (corner_phase != CORNER_TURNING) return __LINE__;
 
+    /* 编码器累计环内转角满 235° 后（大小环岛通用），无需满 8 个图像角点也应自动开放出口选线。 */
+    for (side = -1; side <= 1; side += 2)
+    {
+        reset_vision();
+        r = (vision_result_t){.feature = VISION_STRAIGHT, .confidence = 90, .far_rows = 20};
+        drive_from_vision(&r, heading);
+        vision.ring_phase = VISION_RING_CIRCLE;
+        vision.ring_entry_side = (int8_t)side;
+        drive_from_vision(&r, heading - side * 180.0f);
+        if (vision.ring_phase != VISION_RING_CIRCLE || vision.ring_lap_turned)
+            return __LINE__;
+        drive_from_vision(&r, heading - side * 250.0f);
+        if (vision.ring_phase != VISION_RING_EXIT_READY || !vision.ring_lap_turned)
+            return __LINE__;
+
+        /* Y 岔路顶部人字汇合若误触发环岛态，车身朝远离汇入支线的方向拐回主干（turned <= -12°）时立即退回 IDLE。 */
+        reset_vision();
+        r = (vision_result_t){.feature = VISION_STRAIGHT, .confidence = 90, .far_rows = 20};
+        drive_from_vision(&r, heading);
+        vision.ring_phase = VISION_RING_CIRCLE;
+        vision.ring_entry_side = (int8_t)side;
+        drive_from_vision(&r, heading + side * 18.0f);
+        if (vision.ring_phase != VISION_RING_IDLE) return __LINE__;
+        r = near_corner(-1, FLYCAR_CORNER_ENTRY_ROW + 4);
+        drive_from_vision(&r, heading + side * 18.0f);
+        drive_from_vision(&r, heading + side * 18.0f);
+        if (corner_phase != CORNER_TURNING) return __LINE__;
+    }
+
+    /* 若前序 ~50° 钝角曾误锁 90°，远处（row < ENTRY_ROW）的反向 Z 弯横臂绝不能在半途提前打断当前直角；
+       只有反向新直角已抵近入弯线（row >= ENTRY_ROW）时才允许两帧解锁交接。 */
+    reset_vision();
+    r = near_corner(1, FLYCAR_CORNER_ENTRY_ROW + 4);
+    drive_from_vision(&r, heading);
+    drive_from_vision(&r, heading);
+    if (corner_phase != CORNER_TURNING) return __LINE__;
+    r = near_corner(-1, FLYCAR_CORNER_ENTRY_ROW - 12);
+    drive_from_vision(&r, heading + 50.0f);
+    drive_from_vision(&r, heading + 50.0f);
+    if (corner_phase != CORNER_TURNING || corner_target_deg != 90) return __LINE__;
+    r = near_corner(-1, FLYCAR_CORNER_ENTRY_ROW + 4);
+    r.corner_entry_error = 44;
+    drive_from_vision(&r, heading + 50.0f);
+    if (corner_phase != CORNER_TURNING) return __LINE__;
+    drive_from_vision(&r, heading + 50.0f);
+    if (corner_phase != CORNER_APPROACH || corner_target_deg != -90) return __LINE__;
+    drive_from_vision(&r, heading + 50.0f);
+    if (corner_phase != CORNER_TURNING || corner_target_deg != -90) return __LINE__;
+
+    /* 斜向入弯主干偏航补偿 + 起点窄 U 弯（已驶过旧弯圆弧行程后紧接同向直角）必须补足完整转角。 */
+    reset_vision();
+    r = near_corner(-1, FLYCAR_CORNER_ENTRY_ROW + 2);
+    r.valid_rows = 50;
+    r.corner_stem_yaw_deg = -22;
+    drive_from_vision(&r, heading);
+    drive_from_vision(&r, heading);
+    if (corner_phase != CORNER_TURNING ||
+        observed_heading > heading - 110.0f) return __LINE__;
+    reset_vision();
+    r = near_corner(1, FLYCAR_CORNER_ENTRY_ROW + 1);
+    drive_from_vision(&r, heading);
+    drive_from_vision(&r, heading);
+    if (corner_phase != CORNER_TURNING) return __LINE__;
+    vision.distance_counts += FLYCAR_CORNER_TRAVEL_COUNTS / 3u + 100u;
+    r = near_corner(1, FLYCAR_CORNER_ENTRY_ROW + 4);
+    r.corner_entry_error = 36;
+    drive_from_vision(&r, corner_heading_deg - 12.0f);
+    drive_from_vision(&r, corner_heading_deg - 12.0f);
+    if (corner_phase != CORNER_APPROACH) return __LINE__;
+    drive_from_vision(&r, corner_heading_deg - 12.0f);
+    if (corner_phase != CORNER_TURNING) return __LINE__;
+
     for (side = -1; side <= 1; side += 2)
     {
         float locked_heading;
