@@ -16,6 +16,7 @@
 #define RING_ENTRY_FRAMES    2
 #define RING_REVISIT_CORNERS 4 /* 避免刚入环时把同一入口误当作绕行一圈 */
 #define RING_CLEAR_FRAMES    5
+#define RING_EXIT_CORNER_FRAMES 2 /* 已确认出口且无支线时，下一个独立直角的确认帧数 */
 #define RING_COOLDOWN_FRAMES 60
 #define RING_TIMEOUT_FRAMES  500
 #define RING_EXIT_DISTANCE_PERCENT 100 /* 达到实测一圈后允许寻找对侧出口 */
@@ -524,10 +525,10 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
     }
     /* 输入无效或画面几乎无明暗对比时，直接报告丢线。 */
     if (!gray || w < 16 || w > VISION_MAX_W || h < 16 || h > VISION_MAX_H ||
-        stride < width) { r->feature = VISION_LOST; return; }
+        stride < width) { ctx->ring_exit_corner_frames = 0; r->feature = VISION_LOST; return; }
 
     r->threshold = otsu(gray, w, h, stride, ctx->rotate_180, &contrast);
-    if (contrast < 18) { r->feature = VISION_LOST; return; }
+    if (contrast < 18) { ctx->ring_exit_corner_frames = 0; r->feature = VISION_LOST; return; }
     make_mask(r, gray, w, h, stride, r->threshold,
               ctx->line_polarity == VISION_LINE_DARK, ctx->rotate_180);
 #if VISION_PERSPECTIVE_ENABLE
@@ -579,6 +580,8 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
             ctx->ring_frames = ctx->ring_corner_count = 0;
             ctx->ring_clear_frames = ctx->ring_exit_seen = 0;
             ctx->ring_exit_confirmed = 0;
+            ctx->ring_exit_corner_frames = 0;
+            ctx->ring_exit_corner_side = 0;
             ctx->ring_entry_revisited = 0;
             ctx->ring_branch_active = 1;
             ctx->ring_bend_active = 0;
@@ -729,6 +732,7 @@ track_rows:
                                       (h - 1 - h / 4), 0, 100);
     if (valid_rows < h / 7 || !near_count)
     {
+        ctx->ring_exit_corner_frames = 0;
         if (!near_count && ctx->recent_track_frames &&
             (ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) && !hint &&
             wide_y >= 0 && wide_rows <= h / 5 && widest_run >= WIDE_RUN_MIN)
@@ -957,17 +961,42 @@ track_rows:
     }
     if (ctx->ring_phase == VISION_RING_EXIT_READY && ctx->ring_exit_seen)
     {
+        int corner_side;
         /* 看见支线还不等于已驶出：远区选线必须确实朝出口侧延伸。 */
         if (far_count >= 4 &&
             ctx->ring_side * (far_x - near_x) > w / 16)
             ctx->ring_exit_confirmed = 1;
+        /* 已经确认选上出口线后，若主线接着出现连续同方向直角，
+           提前完成交接；不能凭一次横臂就认定已出环。 */
+        corner_side = r->feature == VISION_TURN_LEFT ? -1 :
+                      (r->feature == VISION_TURN_RIGHT ? 1 : 0);
+        if (ctx->ring_exit_confirmed && !hint && r->confidence >= 50 &&
+            corner_entry_x >= 0 && corner_side && near_split_rows <= 2 &&
+            symmetric_split_rows < BRANCH_ROWS_MIN)
+        {
+            if (ctx->ring_exit_corner_side != corner_side)
+            {
+                ctx->ring_exit_corner_side = (int8_t)corner_side;
+                ctx->ring_exit_corner_frames = 0;
+            }
+            if (ctx->ring_exit_corner_frames < RING_EXIT_CORNER_FRAMES)
+                ++ctx->ring_exit_corner_frames;
+        }
+        else
+        {
+            ctx->ring_exit_corner_side = 0;
+            ctx->ring_exit_corner_frames = 0;
+        }
         if (hint || !ctx->ring_exit_confirmed || r->confidence < 20)
             ctx->ring_clear_frames = 0;
-        else if (++ctx->ring_clear_frames >= RING_CLEAR_FRAMES)
+        else if (++ctx->ring_clear_frames >= RING_CLEAR_FRAMES ||
+                 ctx->ring_exit_corner_frames >= RING_EXIT_CORNER_FRAMES)
         {
             ctx->ring_phase = VISION_RING_COOLDOWN;
             ctx->ring_cooldown_frames = RING_COOLDOWN_FRAMES;
             ctx->ring_side = 0;
+            ctx->ring_exit_corner_side = 0;
+            ctx->ring_exit_corner_frames = 0;
         }
     }
     if (ctx->ring_phase == VISION_RING_EXIT_READY && ctx->ring_exit_seen)

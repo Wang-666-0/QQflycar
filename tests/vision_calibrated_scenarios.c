@@ -41,11 +41,37 @@ static void simulate_camera(vision_context_t *ctx, const uint8_t *view,
 
 int main(void)
 {
+    int side, i;
     if (perspective_matrix[2][0] != 0.0f || perspective_matrix[1][0] != 0.0f ||
         (perspective_matrix[0][0] > -0.000001f && perspective_matrix[0][0] < 0.000001f))
     {
         fprintf(stderr, "matrix shape unsupported by test camera simulation\n");
         return 1;
     }
-    return calibrated_scenarios_main();
+    if (calibrated_scenarios_main()) return 1;
+    /* 在启用透视的合成相机帧中，先选到真实出口形状，紧接着出现直角。 */
+    for (side = -1; side <= 1; side += 2)
+    {
+        clear_frame();
+        vision_set_ring_perimeter(&vision, 100);
+        vision.ring_phase = VISION_RING_CIRCLE;
+        vision.ring_entry_side = (int8_t)-side;
+        vision.distance_counts = 100;
+        line(94, 0, 94, 119, 3);
+        line(94, 80, 94 + side * 46, 65, 3);
+        line(94 + side * 46, 65, 94 + side * 46, 40, 3);
+        line(94 + side * 46, 40, 94, 25, 3);
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.ring_phase != VISION_RING_EXIT_READY ||
+            !vision.ring_exit_seen || !vision.ring_exit_confirmed) return 2;
+        empty_frame();
+        line(94, 119, 94, 60, 3);
+        line(94, 60, 94 + side * 78, 60, 3);
+        for (i = 0; i < 2; ++i)
+            vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.ring_phase != VISION_RING_COOLDOWN ||
+            vision.result.corner_angle_deg != -side * 90) return 3;
+    }
+    puts("calibrated synthetic ring exit to corner: OK");
+    return 0;
 }

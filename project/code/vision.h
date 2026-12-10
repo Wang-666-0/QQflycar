@@ -103,6 +103,8 @@ typedef struct
     int8_t ring_entry_side;
     uint8_t ring_exit_seen;
     uint8_t ring_exit_confirmed; /* 已选中的远区线确实朝出口侧延伸，才允许结束出环 */
+    int8_t ring_exit_corner_side; /* 出口后的直角候选方向；跨帧必须一致 */
+    uint8_t ring_exit_corner_frames; /* 连续确认独立直角的帧数 */
     uint8_t ring_entry_revisited; /* 绕行后再次见到入口支线，允许寻找对侧出口 */
     uint8_t ring_branch_active;   /* 同一连接点连续出现在多帧时只计一次 */
     uint32_t distance_counts;  /* 前进路程累计：左轮反向、右轮正向的有符号平均 */
