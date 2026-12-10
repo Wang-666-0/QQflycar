@@ -1,43 +1,43 @@
 /*********************************************************************************************************************
-* CH32V307VCT6 Opensourec Library ¼´£¨CH32V307VCT6 ¿ªÔ´¿â£©ÊÇÒ»¸ö»ùÓÚ¹Ù·½ SDK ½Ó¿ÚµÄµÚÈı·½¿ªÔ´¿â
-* Copyright (c) 2022 SEEKFREE Öğ·É¿Æ¼¼
+* CH32V307VCT6 Opensourec Library å³ï¼ˆCH32V307VCT6 å¼€æºåº“ï¼‰æ˜¯ä¸€ä¸ªåŸºäºå®˜æ–¹ SDK æ¥å£çš„ç¬¬ä¸‰æ–¹å¼€æºåº“
+* Copyright (c) 2022 SEEKFREE é€é£ç§‘æŠ€
 *
-* ±¾ÎÄ¼şÊÇCH32V307VCT6 ¿ªÔ´¿âµÄÒ»²¿·Ö
+* æœ¬æ–‡ä»¶æ˜¯CH32V307VCT6 å¼€æºåº“çš„ä¸€éƒ¨åˆ†
 *
-* CH32V307VCT6 ¿ªÔ´¿â ÊÇÃâ·ÑÈí¼ş
-* Äú¿ÉÒÔ¸ù¾İ×ÔÓÉÈí¼ş»ù½ğ»á·¢²¼µÄ GPL£¨GNU General Public License£¬¼´ GNUÍ¨ÓÃ¹«¹²Ğí¿ÉÖ¤£©µÄÌõ¿î
-* ¼´ GPL µÄµÚ3°æ£¨¼´ GPL3.0£©»ò£¨ÄúÑ¡ÔñµÄ£©ÈÎºÎºóÀ´µÄ°æ±¾£¬ÖØĞÂ·¢²¼ºÍ/»òĞŞ¸ÄËü
+* CH32V307VCT6 å¼€æºåº“ æ˜¯å…è´¹è½¯ä»¶
+* æ‚¨å¯ä»¥æ ¹æ®è‡ªç”±è½¯ä»¶åŸºé‡‘ä¼šå‘å¸ƒçš„ GPLï¼ˆGNU General Public Licenseï¼Œå³ GNUé€šç”¨å…¬å…±è®¸å¯è¯ï¼‰çš„æ¡æ¬¾
+* å³ GPL çš„ç¬¬3ç‰ˆï¼ˆå³ GPL3.0ï¼‰æˆ–ï¼ˆæ‚¨é€‰æ‹©çš„ï¼‰ä»»ä½•åæ¥çš„ç‰ˆæœ¬ï¼Œé‡æ–°å‘å¸ƒå’Œ/æˆ–ä¿®æ”¹å®ƒ
 *
-* ±¾¿ªÔ´¿âµÄ·¢²¼ÊÇÏ£ÍûËüÄÜ·¢»Ó×÷ÓÃ£¬µ«²¢Î´¶ÔÆä×÷ÈÎºÎµÄ±£Ö¤
-* ÉõÖÁÃ»ÓĞÒşº¬µÄÊÊÏúĞÔ»òÊÊºÏÌØ¶¨ÓÃÍ¾µÄ±£Ö¤
-* ¸ü¶àÏ¸½ÚÇë²Î¼û GPL
+* æœ¬å¼€æºåº“çš„å‘å¸ƒæ˜¯å¸Œæœ›å®ƒèƒ½å‘æŒ¥ä½œç”¨ï¼Œä½†å¹¶æœªå¯¹å…¶ä½œä»»ä½•çš„ä¿è¯
+* ç”šè‡³æ²¡æœ‰éšå«çš„é€‚é”€æ€§æˆ–é€‚åˆç‰¹å®šç”¨é€”çš„ä¿è¯
+* æ›´å¤šç»†èŠ‚è¯·å‚è§ GPL
 *
-* ÄúÓ¦¸ÃÔÚÊÕµ½±¾¿ªÔ´¿âµÄÍ¬Ê±ÊÕµ½Ò»·İ GPL µÄ¸±±¾
-* Èç¹ûÃ»ÓĞ£¬Çë²ÎÔÄ<https://www.gnu.org/licenses/>
+* æ‚¨åº”è¯¥åœ¨æ”¶åˆ°æœ¬å¼€æºåº“çš„åŒæ—¶æ”¶åˆ°ä¸€ä»½ GPL çš„å‰¯æœ¬
+* å¦‚æœæ²¡æœ‰ï¼Œè¯·å‚é˜…<https://www.gnu.org/licenses/>
 *
-* ¶îÍâ×¢Ã÷£º
-* ±¾¿ªÔ´¿âÊ¹ÓÃ GPL3.0 ¿ªÔ´Ğí¿ÉÖ¤Ğ­Òé ÒÔÉÏĞí¿ÉÉêÃ÷ÎªÒëÎÄ°æ±¾
-* Ğí¿ÉÉêÃ÷Ó¢ÎÄ°æÔÚ libraries/doc ÎÄ¼ş¼ĞÏÂµÄ GPL3_permission_statement.txt ÎÄ¼şÖĞ
-* Ğí¿ÉÖ¤¸±±¾ÔÚ libraries ÎÄ¼ş¼ĞÏÂ ¼´¸ÃÎÄ¼ş¼ĞÏÂµÄ LICENSE ÎÄ¼ş
-* »¶Ó­¸÷Î»Ê¹ÓÃ²¢´«²¥±¾³ÌĞò µ«ĞŞ¸ÄÄÚÈİÊ±±ØĞë±£ÁôÖğ·É¿Æ¼¼µÄ°æÈ¨ÉùÃ÷£¨¼´±¾ÉùÃ÷£©
+* é¢å¤–æ³¨æ˜ï¼š
+* æœ¬å¼€æºåº“ä½¿ç”¨ GPL3.0 å¼€æºè®¸å¯è¯åè®® ä»¥ä¸Šè®¸å¯ç”³æ˜ä¸ºè¯‘æ–‡ç‰ˆæœ¬
+* è®¸å¯ç”³æ˜è‹±æ–‡ç‰ˆåœ¨ libraries/doc æ–‡ä»¶å¤¹ä¸‹çš„ GPL3_permission_statement.txt æ–‡ä»¶ä¸­
+* è®¸å¯è¯å‰¯æœ¬åœ¨ libraries æ–‡ä»¶å¤¹ä¸‹ å³è¯¥æ–‡ä»¶å¤¹ä¸‹çš„ LICENSE æ–‡ä»¶
+* æ¬¢è¿å„ä½ä½¿ç”¨å¹¶ä¼ æ’­æœ¬ç¨‹åº ä½†ä¿®æ”¹å†…å®¹æ—¶å¿…é¡»ä¿ç•™é€é£ç§‘æŠ€çš„ç‰ˆæƒå£°æ˜ï¼ˆå³æœ¬å£°æ˜ï¼‰
 *
-* ÎÄ¼şÃû³Æ          zf_driver_timer
-* ¹«Ë¾Ãû³Æ          ³É¶¼Öğ·É¿Æ¼¼ÓĞÏŞ¹«Ë¾
-* °æ±¾ĞÅÏ¢          ²é¿´ libraries/doc ÎÄ¼ş¼ĞÄÚ version ÎÄ¼ş °æ±¾ËµÃ÷
-* ¿ª·¢»·¾³          MounRiver Studio V1.8.1
-* ÊÊÓÃÆ½Ì¨          CH32V307VCT6
-* µêÆÌÁ´½Ó          https://seekfree.taobao.com/
+* æ–‡ä»¶åç§°          zf_driver_timer
+* å…¬å¸åç§°          æˆéƒ½é€é£ç§‘æŠ€æœ‰é™å…¬å¸
+* ç‰ˆæœ¬ä¿¡æ¯          æŸ¥çœ‹ libraries/doc æ–‡ä»¶å¤¹å†… version æ–‡ä»¶ ç‰ˆæœ¬è¯´æ˜
+* å¼€å‘ç¯å¢ƒ          MounRiver Studio V1.8.1
+* é€‚ç”¨å¹³å°          CH32V307VCT6
+* åº—é“ºé“¾æ¥          https://seekfree.taobao.com/
 *
-* ĞŞ¸Ä¼ÇÂ¼
-* ÈÕÆÚ                                      ×÷Õß                             ±¸×¢
-* 2022-09-15        ´óW            first version
+* ä¿®æ”¹è®°å½•
+* æ—¥æœŸ                                      ä½œè€…                             å¤‡æ³¨
+* 2022-09-15        å¤§W            first version
 ********************************************************************************************************************/
 
 #include "zf_driver_gpio.h"
 #include "zf_driver_timer.h"
 
 
-// ¸ÃÊı×é½ûÖ¹ĞŞ¸Ä£¬ÄÚ²¿Ê¹ÓÃ,ÓÃ»§ÎŞĞè¹ØĞÄ
+// è¯¥æ•°ç»„ç¦æ­¢ä¿®æ”¹ï¼Œå†…éƒ¨ä½¿ç”¨,ç”¨æˆ·æ— éœ€å…³å¿ƒ
 static timer_function_enum timer_function_state[10] =
 {
     TIMER_FUNCTION_INIT, TIMER_FUNCTION_INIT,
@@ -47,7 +47,7 @@ static timer_function_enum timer_function_state[10] =
     TIMER_FUNCTION_INIT, TIMER_FUNCTION_INIT
 };
 
-// ¸ÃÊı×é½ûÖ¹ĞŞ¸Ä£¬ÄÚ²¿Ê¹ÓÃ,ÓÃ»§ÎŞĞè¹ØĞÄ
+// è¯¥æ•°ç»„ç¦æ­¢ä¿®æ”¹ï¼Œå†…éƒ¨ä½¿ç”¨,ç”¨æˆ·æ— éœ€å…³å¿ƒ
 static timer_mode_enum timer_mode_state[10] =
 {
     TIMER_SYSTEM_CLOCK, TIMER_SYSTEM_CLOCK,
@@ -58,11 +58,11 @@ static timer_mode_enum timer_mode_state[10] =
 };
 
 //-------------------------------------------------------------------------------------------------------------------
-// º¯Êı¼ò½é      TIMER ÍâÉèÈ·ÈÏ¹¦ÄÜ×´Ì¬ ¿âÄÚ²¿µ÷ÓÃ
-// ²ÎÊıËµÃ÷     index           TIMER ÍâÉèÄ£¿éºÅ
-// ²ÎÊıËµÃ÷     mode            ĞèÒªÈ·µÄ¹¦ÄÜÄ£¿é
-// ·µ»Ø²ÎÊı     uint8           1-¿ÉÒÔÊ¹ÓÃ 0-²»¿ÉÒÔÊ¹ÓÃ
-// Ê¹ÓÃÊ¾Àı     zf_assert(timer_funciton_check(TIM_1, TIMER_FUNCTION_PWM);
+// å‡½æ•°ç®€ä»‹      TIMER å¤–è®¾ç¡®è®¤åŠŸèƒ½çŠ¶æ€ åº“å†…éƒ¨è°ƒç”¨
+// å‚æ•°è¯´æ˜     index           TIMER å¤–è®¾æ¨¡å—å·
+// å‚æ•°è¯´æ˜     mode            éœ€è¦ç¡®çš„åŠŸèƒ½æ¨¡å—
+// è¿”å›å‚æ•°     uint8           1-å¯ä»¥ä½¿ç”¨ 0-ä¸å¯ä»¥ä½¿ç”¨
+// ä½¿ç”¨ç¤ºä¾‹     zf_assert(timer_funciton_check(TIM_1, TIMER_FUNCTION_PWM);
 //-------------------------------------------------------------------------------------------------------------------
 uint8 timer_funciton_check (timer_index_enum index, timer_function_enum mode)
 {
@@ -83,32 +83,32 @@ uint8 timer_funciton_check (timer_index_enum index, timer_function_enum mode)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// º¯Êı¼ò½é     ¶¨Ê±Æ÷Ê±ÖÓ×ÜÏß³õÊ¼»¯
-// ²ÎÊıËµÃ÷     timer_ch      ¶¨Ê±Æ÷Í¨µÀ
-// ·µ»Ø²ÎÊı     void
-// ±¸×¢ĞÅÏ¢          ÄÚ²¿Ê¹ÓÃ£¬ÓÃ»§ÎŞĞè¹ØĞÄ
+// å‡½æ•°ç®€ä»‹     å®šæ—¶å™¨æ—¶é’Ÿæ€»çº¿åˆå§‹åŒ–
+// å‚æ•°è¯´æ˜     timer_ch      å®šæ—¶å™¨é€šé“
+// è¿”å›å‚æ•°     void
+// å¤‡æ³¨ä¿¡æ¯          å†…éƒ¨ä½¿ç”¨ï¼Œç”¨æˆ·æ— éœ€å…³å¿ƒ
 //-------------------------------------------------------------------------------------------------------------------
 void timer_clock_enable(timer_index_enum index)
 {
-    if(TIM_1 == index)        RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM1, ENABLE);//Ê¹ÄÜ¶¨Ê±Æ÷1µÄÊ±ÖÓ
-    else  if(TIM_2 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);//Ê¹ÄÜ¶¨Ê±Æ÷2µÄÊ±ÖÓ
-    else  if(TIM_3 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);//Ê¹ÄÜ¶¨Ê±Æ÷3µÄÊ±ÖÓ
-    else  if(TIM_4 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM4, ENABLE);//Ê¹ÄÜ¶¨Ê±Æ÷4µÄÊ±ÖÓ
-    else  if(TIM_5 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM5, ENABLE);//Ê¹ÄÜ¶¨Ê±Æ÷5µÄÊ±ÖÓ
-    else  if(TIM_6 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM6, ENABLE);//Ê¹ÄÜ¶¨Ê±Æ÷6µÄÊ±ÖÓ
-    else  if(TIM_7 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM7, ENABLE);//Ê¹ÄÜ¶¨Ê±Æ÷7µÄÊ±ÖÓ
-    else  if(TIM_8 == index)  RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM8, ENABLE);//Ê¹ÄÜ¶¨Ê±Æ÷8µÄÊ±ÖÓ
-    else  if(TIM_9 == index)  RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM9, ENABLE);//Ê¹ÄÜ¶¨Ê±Æ÷9µÄÊ±ÖÓ
-    else  if(TIM_10== index)  RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM10,ENABLE);//Ê¹ÄÜ¶¨Ê±Æ÷10µÄÊ±ÖÓ
+    if(TIM_1 == index)        RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM1, ENABLE);//ä½¿èƒ½å®šæ—¶å™¨1çš„æ—¶é’Ÿ
+    else  if(TIM_2 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);//ä½¿èƒ½å®šæ—¶å™¨2çš„æ—¶é’Ÿ
+    else  if(TIM_3 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);//ä½¿èƒ½å®šæ—¶å™¨3çš„æ—¶é’Ÿ
+    else  if(TIM_4 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM4, ENABLE);//ä½¿èƒ½å®šæ—¶å™¨4çš„æ—¶é’Ÿ
+    else  if(TIM_5 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM5, ENABLE);//ä½¿èƒ½å®šæ—¶å™¨5çš„æ—¶é’Ÿ
+    else  if(TIM_6 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM6, ENABLE);//ä½¿èƒ½å®šæ—¶å™¨6çš„æ—¶é’Ÿ
+    else  if(TIM_7 == index)  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM7, ENABLE);//ä½¿èƒ½å®šæ—¶å™¨7çš„æ—¶é’Ÿ
+    else  if(TIM_8 == index)  RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM8, ENABLE);//ä½¿èƒ½å®šæ—¶å™¨8çš„æ—¶é’Ÿ
+    else  if(TIM_9 == index)  RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM9, ENABLE);//ä½¿èƒ½å®šæ—¶å™¨9çš„æ—¶é’Ÿ
+    else  if(TIM_10== index)  RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM10,ENABLE);//ä½¿èƒ½å®šæ—¶å™¨10çš„æ—¶é’Ÿ
 }
 
 
 
 //-------------------------------------------------------------------------------------------------------------------
-// º¯Êı¼ò½é     ¼ÆÊ±Æ÷¿ªÊ¼
-// ²ÎÊıËµÃ÷     timer_ch      Ñ¡ÔñÄ£¿éµÄÍ¨µÀ (Ñ¡Ôñ·¶Î§ ÓÉTIMERN_enumÃ¶¾ÙÖµµÄÄÚÈİÈ·¶¨)
-// ·µ»Ø²ÎÊı     void
-// Ê¹ÓÃÊ¾Àı     timer_start(TIM_1, TIMER_US);  //¶¨Ê±Æ÷1 ¿ªÊ¼¼ÆÊı£¬Ã¿Ò»us¼ÆÊıÒ»´Î
+// å‡½æ•°ç®€ä»‹     è®¡æ—¶å™¨å¼€å§‹
+// å‚æ•°è¯´æ˜     timer_ch      é€‰æ‹©æ¨¡å—çš„é€šé“ (é€‰æ‹©èŒƒå›´ ç”±TIMERN_enumæšä¸¾å€¼çš„å†…å®¹ç¡®å®š)
+// è¿”å›å‚æ•°     void
+// ä½¿ç”¨ç¤ºä¾‹     timer_start(TIM_1, TIMER_US);  //å®šæ—¶å™¨1 å¼€å§‹è®¡æ•°ï¼Œæ¯ä¸€usè®¡æ•°ä¸€æ¬¡
 //-------------------------------------------------------------------------------------------------------------------
 void timer_start(timer_index_enum index)
 {
@@ -126,15 +126,15 @@ void timer_start(timer_index_enum index)
         case TIM_9:  tim_index = ((TIM_TypeDef *)TIM9_BASE);    break;
         case TIM_10: tim_index = ((TIM_TypeDef *)TIM10_BASE);   break;
     }
-    TIM_Cmd(tim_index, ENABLE);                                          // Ê¹ÄÜTIMx
+    TIM_Cmd(tim_index, ENABLE);                                          // ä½¿èƒ½TIMx
 }
 
 
 //-------------------------------------------------------------------------------------------------------------------
-// º¯Êı¼ò½é     ¹Ø±Õ¼ÆÊ±Æ÷
-// ²ÎÊıËµÃ÷     timer_ch      Ñ¡ÔñÄ£¿éµÄÍ¨µÀ (Ñ¡Ôñ·¶Î§ ÓÉTIMERN_enumÃ¶¾ÙÖµµÄÄÚÈİÈ·¶¨)
-// ·µ»Ø²ÎÊı     void
-// ±¸×¢ĞÅÏ¢             ¹Ø±Õ¶¨Ê±Æ÷²¢Çå³ı±êÖ¾Î»
+// å‡½æ•°ç®€ä»‹     å…³é—­è®¡æ—¶å™¨
+// å‚æ•°è¯´æ˜     timer_ch      é€‰æ‹©æ¨¡å—çš„é€šé“ (é€‰æ‹©èŒƒå›´ ç”±TIMERN_enumæšä¸¾å€¼çš„å†…å®¹ç¡®å®š)
+// è¿”å›å‚æ•°     void
+// å¤‡æ³¨ä¿¡æ¯             å…³é—­å®šæ—¶å™¨å¹¶æ¸…é™¤æ ‡å¿—ä½
 //-------------------------------------------------------------------------------------------------------------------
 void timer_stop(timer_index_enum index)
 {
@@ -154,15 +154,15 @@ void timer_stop(timer_index_enum index)
         case TIM_10: tim_index = ((TIM_TypeDef *)TIM10_BASE);   break;
     }
 
-    TIM_Cmd(tim_index, DISABLE);  //Ê§ÄÜTIM
+    TIM_Cmd(tim_index, DISABLE);  //å¤±èƒ½TIM
 }
 
 
 //-------------------------------------------------------------------------------------------------------------------
-// º¯Êı¼ò½é     »ñÈ¡¼ÆÊ±Æ÷Öµ
-// ²ÎÊıËµÃ÷     timer_ch      Ñ¡ÔñÄ£¿éµÄÍ¨µÀ (Ñ¡Ôñ·¶Î§ ÓÉTIMERN_enumÃ¶¾ÙÖµµÄÄÚÈİÈ·¶¨)
-// ·µ»Ø²ÎÊı     uint32      ¼ÆÊıÖµ
-// Ê¹ÓÃÊ¾Àı     timer_get(TIM_1)  //»ñÈ¡¶¨Ê±Æ÷1µÄ¼ÆÊ±Ê±¼ä
+// å‡½æ•°ç®€ä»‹     è·å–è®¡æ—¶å™¨å€¼
+// å‚æ•°è¯´æ˜     timer_ch      é€‰æ‹©æ¨¡å—çš„é€šé“ (é€‰æ‹©èŒƒå›´ ç”±TIMERN_enumæšä¸¾å€¼çš„å†…å®¹ç¡®å®š)
+// è¿”å›å‚æ•°     uint32      è®¡æ•°å€¼
+// ä½¿ç”¨ç¤ºä¾‹     timer_get(TIM_1)  //è·å–å®šæ—¶å™¨1çš„è®¡æ—¶æ—¶é—´
 //-------------------------------------------------------------------------------------------------------------------
 uint16 timer_get(timer_index_enum index)
 {
@@ -198,11 +198,11 @@ uint16 timer_get(timer_index_enum index)
 
 
 //-------------------------------------------------------------------------------------------------------------------
-// º¯Êı¼ò½é     TIMER Çå³ı¼ÆÊ±Æ÷¼ÆÊı
-// ²ÎÊıËµÃ÷     index           TIMER ÍâÉèÄ£¿éºÅ
-// ·µ»Ø²ÎÊı     void
-// Ê¹ÓÃÊ¾Àı     timer_clear(TIM_1);
-// ±¸×¢ĞÅÏ¢
+// å‡½æ•°ç®€ä»‹     TIMER æ¸…é™¤è®¡æ—¶å™¨è®¡æ•°
+// å‚æ•°è¯´æ˜     index           TIMER å¤–è®¾æ¨¡å—å·
+// è¿”å›å‚æ•°     void
+// ä½¿ç”¨ç¤ºä¾‹     timer_clear(TIM_1);
+// å¤‡æ³¨ä¿¡æ¯
 //-------------------------------------------------------------------------------------------------------------------
 void timer_clear (timer_index_enum index)
 {
@@ -225,20 +225,20 @@ void timer_clear (timer_index_enum index)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// º¯Êı¼ò½é     TIMER ¼ÆÊ±Æ÷³õÊ¼»¯
-// ²ÎÊıËµÃ÷     index           TIMER ÍâÉèÄ£¿éºÅ
-// ²ÎÊıËµÃ÷     mode            ¼ÆÊ±·½Ê½
-// ·µ»Ø²ÎÊı     void
-// Ê¹ÓÃÊ¾Àı     timer_init(TIM_1, TIMER_US);
-// ±¸×¢ĞÅÏ¢
+// å‡½æ•°ç®€ä»‹     TIMER è®¡æ—¶å™¨åˆå§‹åŒ–
+// å‚æ•°è¯´æ˜     index           TIMER å¤–è®¾æ¨¡å—å·
+// å‚æ•°è¯´æ˜     mode            è®¡æ—¶æ–¹å¼
+// è¿”å›å‚æ•°     void
+// ä½¿ç”¨ç¤ºä¾‹     timer_init(TIM_1, TIMER_US);
+// å¤‡æ³¨ä¿¡æ¯
 //-------------------------------------------------------------------------------------------------------------------
 void timer_init(timer_index_enum index, timer_mode_enum mode)
 {
 
-    // Èç¹û³ÌĞòÔÚÊä³öÁË¶ÏÑÔĞÅÏ¢ ²¢ÇÒÌáÊ¾³ö´íÎ»ÖÃÔÚÕâÀï
-    // ¾ÍÈ¥²é¿´ÄãÔÚÊ²Ã´µØ·½µ÷ÓÃÕâ¸öº¯Êı ¼ì²éÄãµÄ´«Èë²ÎÊı
-    // ÕâÀïÊÇ¼ì²éÊÇ·ñÓĞÖØ¸´Ê¹ÓÃ¶¨Ê±Æ÷
-    // ±ÈÈç³õÊ¼»¯ÁË TIM1_PWM È»ºóÓÖ³õÊ¼»¯³É TIM_1 ÕâÖÖÓÃ·¨ÊÇ²»ÔÊĞíµÄ
+    // å¦‚æœç¨‹åºåœ¨è¾“å‡ºäº†æ–­è¨€ä¿¡æ¯ å¹¶ä¸”æç¤ºå‡ºé”™ä½ç½®åœ¨è¿™é‡Œ
+    // å°±å»æŸ¥çœ‹ä½ åœ¨ä»€ä¹ˆåœ°æ–¹è°ƒç”¨è¿™ä¸ªå‡½æ•° æ£€æŸ¥ä½ çš„ä¼ å…¥å‚æ•°
+    // è¿™é‡Œæ˜¯æ£€æŸ¥æ˜¯å¦æœ‰é‡å¤ä½¿ç”¨å®šæ—¶å™¨
+    // æ¯”å¦‚åˆå§‹åŒ–äº† TIM1_PWM ç„¶ååˆåˆå§‹åŒ–æˆ TIM_1 è¿™ç§ç”¨æ³•æ˜¯ä¸å…è®¸çš„
     zf_assert(timer_funciton_check(index, TIMER_FUNCTION_TIMER));
     timer_function_state[index] = TIMER_FUNCTION_TIMER;
 
@@ -259,31 +259,31 @@ void timer_init(timer_index_enum index, timer_mode_enum mode)
 
 
 
-    timer_clock_enable(index);                                                  // ¿ªÆôÊ±ÖÓ×ÜÏß
+    timer_clock_enable(index);                                                  // å¼€å¯æ—¶é’Ÿæ€»çº¿
 
     timer_mode_state[index] = mode;
 
     TIM_TimeBaseInitTypeDef  TIM_TimeBaseStructure = {0};
     if(mode == TIMER_US)
     {
-        TIM_TimeBaseStructure.TIM_Period = 0xFFFF;                              // ×°ÔØ×Ô¶¯ÖØ×°ÔØÖµ
-        TIM_TimeBaseStructure.TIM_Prescaler = (system_clock/1000000)-1;         // ×°ÔØÔ¤·ÖÆµ
+        TIM_TimeBaseStructure.TIM_Period = 0xFFFF;                              // è£…è½½è‡ªåŠ¨é‡è£…è½½å€¼
+        TIM_TimeBaseStructure.TIM_Prescaler = (system_clock/1000000)-1;         // è£…è½½é¢„åˆ†é¢‘
     }
     else if(mode == TIMER_MS)
     {
-        TIM_TimeBaseStructure.TIM_Period = 0xFFFF;                              // ×°ÔØ×Ô¶¯ÖØ×°ÔØÖµ
-        TIM_TimeBaseStructure.TIM_Prescaler = (system_clock/1000)/3-1;          // ×°ÔØÔ¤·ÖÆµ
+        TIM_TimeBaseStructure.TIM_Period = 0xFFFF;                              // è£…è½½è‡ªåŠ¨é‡è£…è½½å€¼
+        TIM_TimeBaseStructure.TIM_Prescaler = (system_clock/1000)/3-1;          // è£…è½½é¢„åˆ†é¢‘
     }
     else
     {
-        TIM_TimeBaseStructure.TIM_Period = 0xFFFF;                              // ×°ÔØ×Ô¶¯ÖØ×°ÔØÖµ
-        TIM_TimeBaseStructure.TIM_Prescaler = 0;                                // ×°ÔØÔ¤·ÖÆµ
+        TIM_TimeBaseStructure.TIM_Period = 0xFFFF;                              // è£…è½½è‡ªåŠ¨é‡è£…è½½å€¼
+        TIM_TimeBaseStructure.TIM_Prescaler = 0;                                // è£…è½½é¢„åˆ†é¢‘
     }
-    TIM_TimeBaseStructure.TIM_ClockDivision = TIM_CKD_DIV1;                     // ÉèÖÃÊ±ÖÓ·Ö¸î:TDTS = Tck_tim
-    TIM_TimeBaseStructure.TIM_CounterMode = TIM_CounterMode_Up;                 // TIMÏòÉÏ¼ÆÊıÄ£Ê½
-    TIM_TimeBaseStructure.TIM_RepetitionCounter = 0;                            // ÖØ¸´¼ÆÊıÆ÷ÉèÖÃÎª0
-    TIM_TimeBaseInit(tim_index, &TIM_TimeBaseStructure);                        // ¸ù¾İÖ¸¶¨µÄ²ÎÊı³õÊ¼»¯TIMxµÄÊ±¼ä»ùÊıµ¥Î»
+    TIM_TimeBaseStructure.TIM_ClockDivision = TIM_CKD_DIV1;                     // è®¾ç½®æ—¶é’Ÿåˆ†å‰²:TDTS = Tck_tim
+    TIM_TimeBaseStructure.TIM_CounterMode = TIM_CounterMode_Up;                 // TIMå‘ä¸Šè®¡æ•°æ¨¡å¼
+    TIM_TimeBaseStructure.TIM_RepetitionCounter = 0;                            // é‡å¤è®¡æ•°å™¨è®¾ç½®ä¸º0
+    TIM_TimeBaseInit(tim_index, &TIM_TimeBaseStructure);                        // æ ¹æ®æŒ‡å®šçš„å‚æ•°åˆå§‹åŒ–TIMxçš„æ—¶é—´åŸºæ•°å•ä½
 
-    TIM_Cmd(tim_index, ENABLE);                                                 // Ê¹ÄÜTIMx
+    TIM_Cmd(tim_index, ENABLE);                                                 // ä½¿èƒ½TIMx
 }
 

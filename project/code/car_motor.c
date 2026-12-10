@@ -1,18 +1,22 @@
 #include "car_motor.h"
 
-// ×óÓÒµç»ú EN Êä³ö PWM£¨·½ÏòÒý½ÅÓëÇ°½øµçÆ½¼û car_motor.h£©
+// å·¦å³ç”µæœº EN è¾“å‡º PWMï¼ˆæ–¹å‘å¼•è„šä¸Žå‰è¿›ç”µå¹³è§ car_motor.hï¼‰
 #define LEFT_MOTOR_EN_PWM       TIM1_PWM_MAP3_CH1_E9
 #define RIGHT_MOTOR_EN_PWM      TIM1_PWM_MAP3_CH4_E14
 
-// ×óÓÒµç»úÊ¹ÓÃÍ¬Ò»¸ö¶¨Ê±Æ÷£¬PWM ÆµÂÊ±ØÐëÏàÍ¬
+// å·¦å³ç”µæœºä½¿ç”¨åŒä¸€ä¸ªå®šæ—¶å™¨ï¼ŒPWM é¢‘çŽ‡å¿…é¡»ç›¸åŒ
 #define MOTOR_PWM_FREQ          17000
 
-// µ±Ç°²âÊÔ³ÌÐòµÄ×î´óÕ¼¿Õ±È£º100%
+// å½“å‰æµ‹è¯•ç¨‹åºçš„æœ€å¤§å ç©ºæ¯”ï¼š100%
 #define MOTOR_TEST_DUTY_MAX     10000
 
+/**
+ * @brief åˆå§‹åŒ–æ±½è½¦ç”µæœº
+ * @note æ­¤å‡½æ•°åº”åœ¨ç³»ç»Ÿå¯åŠ¨æ—¶è°ƒç”¨ï¼Œç”¨äºŽåˆå§‹åŒ–æ‰€æœ‰ä¸Žç”µæœºç›¸å…³çš„ç¡¬ä»¶å’Œè½¯ä»¶
+ */
 void car_motor_init(void)
 {
-    // ³õÊ¼»¯×óÓÒ·½ÏòÒý½Å
+    // åˆå§‹åŒ–å·¦å³æ–¹å‘å¼•è„š
     gpio_init(
         LEFT_MOTOR_PH_PIN,
         GPO,
@@ -27,20 +31,26 @@ void car_motor_init(void)
         GPO_PUSH_PULL
     );
 
-    // ³õÊ¼»¯×óÓÒ EN µÄ PWM£¬Õ¼¿Õ±ÈÏÈÉèÎª 0
+    // åˆå§‹åŒ–å·¦å³ EN çš„ PWMï¼Œå ç©ºæ¯”å…ˆè®¾ä¸º 0
     pwm_init(LEFT_MOTOR_EN_PWM, MOTOR_PWM_FREQ, 0);
     pwm_init(RIGHT_MOTOR_EN_PWM, MOTOR_PWM_FREQ, 0);
 }
 
+/**
+ * @brief è®¾ç½®æ±½è½¦ç”µæœºè¾“å‡º
+ * @param left_duty å·¦ç”µæœºå ç©ºæ¯”
+ * @param right_duty å³ç”µæœºå ç©ºæ¯”
+ * @note æ­¤å‡½æ•°åº”åœ¨ä¸»å¾ªçŽ¯ä¸­è°ƒç”¨ï¼Œç”¨äºŽè®¾ç½®å·¦å³ç”µæœºçš„è¾“å‡º
+ */
 void car_motor_set(uint16 left_duty, uint16 right_duty)
 {
-    // ÏÞÖÆ×óµç»úµÄ×î´óÕ¼¿Õ±È
+    // é™åˆ¶å·¦ç”µæœºçš„æœ€å¤§å ç©ºæ¯”
     if (left_duty > MOTOR_TEST_DUTY_MAX)
     {
         left_duty = MOTOR_TEST_DUTY_MAX;
     }
 
-    // ÏÞÖÆÓÒµç»úµÄ×î´óÕ¼¿Õ±È
+    // é™åˆ¶å³ç”µæœºçš„æœ€å¤§å ç©ºæ¯”
     if (right_duty > MOTOR_TEST_DUTY_MAX)
     {
         right_duty = MOTOR_TEST_DUTY_MAX;

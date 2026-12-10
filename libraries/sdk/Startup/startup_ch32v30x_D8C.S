@@ -368,15 +368,15 @@ handle_reset:
     csrw 0xbc0, t0
 
     /* Enable nested and hardware stack */
-    /*  ¿ªÆô8¼¶ÖĞ¶ÏÇ¶Ì× */
+    /*  å¼€å¯8çº§ä¸­æ–­åµŒå¥— */
 	li t0, 0x1f
 	csrw 0x804, t0
 
     /* Enable floating point and interrupt */
-    /* Ê¹ÄÜÓÃ»§Ä£Ê½ */
+    /* ä½¿èƒ½ç”¨æˆ·æ¨¡å¼ */
    	li t0, 0x6088
     /*
-	 Ê¹ÄÜ»úÆ÷Ä£Ê½
+	 ä½¿èƒ½æœºå™¨æ¨¡å¼
 	li t0, 0x7888
 	*/
    	csrs mstatus, t0

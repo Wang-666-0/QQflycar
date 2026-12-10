@@ -1,50 +1,50 @@
 /*********************************************************************************************************************
-* CH32V307VCT6 Opensourec Library ����CH32V307VCT6 ��Դ�⣩��һ�����ڹٷ� SDK �ӿڵĵ�������Դ��
-* Copyright (c) 2022 SEEKFREE ��ɿƼ�
+* CH32V307VCT6 Opensourec Library 即（CH32V307VCT6 开源库）是一个基于官方 SDK 接口的第三方开源库
+* Copyright (c) 2022 SEEKFREE 逐飞科技
 * 
-* ���ļ��� CH32V307VCT6 ��Դ���һ����
+* 本文件是 CH32V307VCT6 开源库的一部分
 * 
-* CH32V307VCT6 ��Դ�� ���������
-* �����Ը���������������ᷢ���� GPL��GNU General Public License���� GNUͨ�ù�������֤��������
-* �� GPL �ĵ�3�棨�� GPL3.0������ѡ��ģ��κκ����İ汾�����·�����/���޸���
+* CH32V307VCT6 开源库 是免费软件
+* 您可以根据自由软件基金会发布的 GPL（GNU General Public License，即 GNU通用公共许可证）的条款
+* 即 GPL 的第3版（即 GPL3.0）或（您选择的）任何后来的版本，重新发布和/或修改它
 * 
-* ����Դ��ķ�����ϣ�����ܷ������ã�����δ�������κεı�֤
-* ����û�������������Ի��ʺ��ض���;�ı�֤
-* ����ϸ����μ� GPL
+* 本开源库的发布是希望它能发挥作用，但并未对其作任何的保证
+* 甚至没有隐含的适销性或适合特定用途的保证
+* 更多细节请参见 GPL
 * 
-* ��Ӧ�����յ�����Դ���ͬʱ�յ�һ�� GPL �ĸ���
-* ���û�У������<https://www.gnu.org/licenses/>
+* 您应该在收到本开源库的同时收到一份 GPL 的副本
+* 如果没有，请参阅<https://www.gnu.org/licenses/>
 * 
-* ����ע����
-* ����Դ��ʹ�� GPL3.0 ��Դ����֤Э�� ������������Ϊ���İ汾
-* ��������Ӣ�İ��� libraries/doc �ļ����µ� GPL3_permission_statement.txt �ļ���
-* ����֤������ libraries �ļ����� �����ļ����µ� LICENSE �ļ�
-* ��ӭ��λʹ�ò����������� ���޸�����ʱ���뱣����ɿƼ��İ�Ȩ����������������
+* 额外注明：
+* 本开源库使用 GPL3.0 开源许可证协议 以上许可申明为译文版本
+* 许可申明英文版在 libraries/doc 文件夹下的 GPL3_permission_statement.txt 文件中
+* 许可证副本在 libraries 文件夹下 即该文件夹下的 LICENSE 文件
+* 欢迎各位使用并传播本程序 但修改内容时必须保留逐飞科技的版权声明（即本声明）
 * 
-* �ļ�����          zf_device_wifi_spi
-* ��˾����          �ɶ���ɿƼ����޹�˾
-* �汾��Ϣ          �鿴 libraries/doc �ļ����� version �ļ� �汾˵��
-* ��������          IAR 8.32.4 or MDK 5.33
-* ����ƽ̨          CH32V307VCT6
-* ��������          https://seekfree.taobao.com/
+* 文件名称          zf_device_wifi_spi
+* 公司名称          成都逐飞科技有限公司
+* 版本信息          查看 libraries/doc 文件夹内 version 文件 版本说明
+* 开发环境          IAR 8.32.4 or MDK 5.33
+* 适用平台          CH32V307VCT6
+* 店铺链接          https://seekfree.taobao.com/
 * 
-* �޸ļ�¼
-* ����              ����                ��ע
+* 修改记录
+* 日期              作者                备注
 * 2022-09-21        SeekFree            first version
 ********************************************************************************************************************/
 /*********************************************************************************************************************
-* ���߶��壺
+* 接线定义：
 *                   ------------------------------------
-*                   ģ��ܽ�            ��Ƭ���ܽ�
-*                   RST                 �鿴 zf_device_wifi_spi.h �� WIFI_SPI_RST_PIN �궨��
-*                   INT                 �鿴 zf_device_wifi_spi.h �� WIFI_SPI_INT_PIN �궨��
-*                   CS                  �鿴 zf_device_wifi_spi.h �� WIFI_SPI_CS_PIN �궨��
-*                   MISO                �鿴 zf_device_wifi_spi.h �� WIFI_SPI_MISO_PIN �궨��
-*                   SCK                 �鿴 zf_device_wifi_spi.h �� WIFI_SPI_SCK_PIN �궨��
-*                   MOSI                �鿴 zf_device_wifi_spi.h �� WIFI_SPI_MOSI_PIN �궨��
-*                   5V                  5V ��Դ
-*                   GND                 ��Դ��
-*                   ������������
+*                   模块管脚            单片机管脚
+*                   RST                 查看 zf_device_wifi_spi.h 中 WIFI_SPI_RST_PIN 宏定义
+*                   INT                 查看 zf_device_wifi_spi.h 中 WIFI_SPI_INT_PIN 宏定义
+*                   CS                  查看 zf_device_wifi_spi.h 中 WIFI_SPI_CS_PIN 宏定义
+*                   MISO                查看 zf_device_wifi_spi.h 中 WIFI_SPI_MISO_PIN 宏定义
+*                   SCK                 查看 zf_device_wifi_spi.h 中 WIFI_SPI_SCK_PIN 宏定义
+*                   MOSI                查看 zf_device_wifi_spi.h 中 WIFI_SPI_MOSI_PIN 宏定义
+*                   5V                  5V 电源
+*                   GND                 电源地
+*                   其余引脚悬空
 *                   ------------------------------------
 *********************************************************************************************************************/
 
@@ -59,23 +59,23 @@
 
 #include "zf_device_wifi_spi.h"
 
-#define WIFI_CONNECT_TIME_OUT       10000       // ��λ����
-#define SOCKET_CONNECT_TIME_OUT     50000       // ��λ����
-#define OTHER_TIME_OUT              1000        // ��λ����
+#define WIFI_CONNECT_TIME_OUT       10000       // 单位毫秒
+#define SOCKET_CONNECT_TIME_OUT     50000       // 单位毫秒
+#define OTHER_TIME_OUT              1000        // 单位毫秒
 
-char wifi_spi_version[12];                      // ����ģ��̼��汾��Ϣ
-char wifi_spi_mac_addr[20];                     // ����ģ��MAC��ַ��Ϣ
-char wifi_spi_ip_addr_port[25];                 // ����ģ��IP��ַ��˿���Ϣ
+char wifi_spi_version[12];                      // 保存模块固件版本信息
+char wifi_spi_mac_addr[20];                     // 保存模块MAC地址信息
+char wifi_spi_ip_addr_port[25];                 // 保存模块IP地址与端口信息
 
 static fifo_struct  wifi_spi_fifo;
 static uint8        wifi_spi_buffer[WIFI_SPI_RECVIVE_FIFO_SIZE];
 static volatile     wifi_spi_state_enum wifi_spi_mutex;
 //-------------------------------------------------------------------------------------------------------------------
-// �������     �ȴ�WIFI SPI����
-// ����˵��     wait_time       ���ȴ�ʱ�� ��λ����
-// ���ز���     uint8           ״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     �ڲ�ʹ�ã��û��������
-// ��ע��Ϣ     
+// 函数简介     等待WIFI SPI就绪
+// 参数说明     wait_time       最大等待时间 单位毫秒
+// 返回参数     uint8           状态 0-成功 1-错误
+// 使用示例     内部使用，用户无需关心
+// 备注信息     
 //-------------------------------------------------------------------------------------------------------------------
 static uint8 wifi_spi_wait_idle (uint32 wait_time)
 {
@@ -95,14 +95,14 @@ static uint8 wifi_spi_wait_idle (uint32 wait_time)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     д�����ݵ�WIFI SPI
-// ����˵��     *buffer1        ��һ����Ҫ���͵����ݻ�������ַ
-// ����˵��     length1         ��һ�����ݳ���
-// ����˵��     *buffer2        �ڶ�����Ҫ���͵����ݻ�������ַ
-// ����˵��     length2         �ڶ������ݳ���
-// ���ز���     void           
-// ʹ��ʾ��     �ڲ�ʹ�ã��û��������
-// ��ע��Ϣ     
+// 函数简介     写入数据到WIFI SPI
+// 参数说明     *buffer1        第一组需要发送的数据缓冲区地址
+// 参数说明     length1         第一组数据长度
+// 参数说明     *buffer2        第二组需要发送的数据缓冲区地址
+// 参数说明     length2         第二组数据长度
+// 返回参数     void           
+// 使用示例     内部使用，用户无需关心
+// 备注信息     
 //-------------------------------------------------------------------------------------------------------------------
 static void wifi_spi_write (const uint8 *buffer1, uint16 length1, const uint8 *buffer2, uint16 length2)
 {
@@ -119,12 +119,12 @@ static void wifi_spi_write (const uint8 *buffer1, uint16 length1, const uint8 *b
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI ���������ͬʱ���У������շ���
-// ����˵��     *packets        ��������յĵ�ַ
-// ����˵��     length          ��Ҫ���յĳ���
-// ���ز���     void           
-// ʹ��ʾ��     �ڲ�ʹ�ã��û��������
-// ��ע��Ϣ     
+// 函数简介     WIFI SPI 发送与接收同时进行（命令收发）
+// 参数说明     *packets        发送与接收的地址
+// 参数说明     length          需要接收的长度
+// 返回参数     void           
+// 使用示例     内部使用，用户无需关心
+// 备注信息     
 //-------------------------------------------------------------------------------------------------------------------
 static void wifi_spi_transfer_command (wifi_spi_packets_struct *packets, uint16 length)
 {
@@ -141,13 +141,13 @@ static void wifi_spi_transfer_command (wifi_spi_packets_struct *packets, uint16 
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI ���������ͬʱ����(�����շ�)
-// ����˵��     *write_data     ���͵����ݻ�������ַ
-// ����˵��     *read_data      ���յ������ݵĴ洢��ַ
-// ����˵��     length          ��Ҫ���յĳ���
-// ���ز���     void           
-// ʹ��ʾ��     �ڲ�ʹ�ã��û��������
-// ��ע��Ϣ     
+// 函数简介     WIFI SPI 发送与接收同时进行(数据收发)
+// 参数说明     *write_data     发送的数据缓冲区地址
+// 参数说明     *read_data      接收到的数据的存储地址
+// 参数说明     length          需要接收的长度
+// 返回参数     void           
+// 使用示例     内部使用，用户无需关心
+// 备注信息     
 //-------------------------------------------------------------------------------------------------------------------
 static void wifi_spi_transfer_data (const uint8 *write_data, wifi_spi_packets_struct *read_data, uint16 length)
 {
@@ -165,7 +165,7 @@ static void wifi_spi_transfer_data (const uint8 *write_data, wifi_spi_packets_st
     }
     else
     {
-        // ����Ҫ���͵����ݿ�������ȡ���������������write_dataԽ�����
+        // 将需要发送的数据拷贝到读取缓冲区，避免出现write_data越界访问
         memcpy(read_data->buffer, write_data, length);
         spi_transfer_8bit(WIFI_SPI_INDEX, read_data->buffer, read_data->buffer, WIFI_SPI_RECVIVE_SIZE);
     }
@@ -173,14 +173,14 @@ static void wifi_spi_transfer_data (const uint8 *write_data, wifi_spi_packets_st
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI ��������
-// ����˵��     command         ��������
-// ����˵��     *buffer         ������ַ
-// ����˵��     length          ��������
-// ����˵��     wait_time       ���ȴ�ʱ�� ��λ100΢��
-// ���ز���     uint8           ״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     �ڲ�ʹ�ã��û��������
-// ��ע��Ϣ     
+// 函数简介     WIFI SPI 参数设置
+// 参数说明     command         命令类型
+// 参数说明     *buffer         参数地址
+// 参数说明     length          参数长度
+// 参数说明     wait_time       最大等待时间 单位100微妙
+// 返回参数     uint8           状态 0-成功 1-错误
+// 使用示例     内部使用，用户无需关心
+// 备注信息     
 //-------------------------------------------------------------------------------------------------------------------
 static uint8 wifi_spi_set_parameter (wifi_spi_packets_command_enum command, uint8 *buffer, uint16 length, uint32 wait_time)
 {
@@ -192,7 +192,7 @@ static uint8 wifi_spi_set_parameter (wifi_spi_packets_command_enum command, uint
         head.command = command;
         head.length  = length;
         
-        // �ȴ��ӻ�׼������
+        // 等待从机准备就绪
         if(wifi_spi_wait_idle(wait_time))
         {
             break;
@@ -203,7 +203,7 @@ static uint8 wifi_spi_set_parameter (wifi_spi_packets_command_enum command, uint
         {
             break;
         }
-        // ����Ӧ���ź�
+        // 接收应答信号
 
         head.command = WIFI_SPI_DATA;
         head.length = 0;
@@ -219,13 +219,13 @@ static uint8 wifi_spi_set_parameter (wifi_spi_packets_command_enum command, uint
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI ģ����Ϣ��ȡ
-// ����˵��     command         ��������
-// ����˵��     *buffer         ������յ��Ĳ�����ַ
-// ����˵��     wait_time       ���ȴ�ʱ�� ��λ100΢��
-// ���ز���     uint8           ״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     �ڲ�ʹ�ã��û��������
-// ��ע��Ϣ     
+// 函数简介     WIFI SPI 模块信息获取
+// 参数说明     command         命令类型
+// 参数说明     *buffer         保存接收到的参数地址
+// 参数说明     wait_time       最大等待时间 单位100微妙
+// 返回参数     uint8           状态 0-成功 1-错误
+// 使用示例     内部使用，用户无需关心
+// 备注信息     
 //-------------------------------------------------------------------------------------------------------------------
 static uint8 wifi_spi_get_parameter (wifi_spi_packets_command_enum command, wifi_spi_packets_struct *read_data, uint32 wait_time)
 {
@@ -234,7 +234,7 @@ static uint8 wifi_spi_get_parameter (wifi_spi_packets_command_enum command, wifi
     return_state = 1;
     do
     {
-        // �ȴ��ӻ�׼������
+        // 等待从机准备就绪
         if(wifi_spi_wait_idle(wait_time))
         {
             break;
@@ -255,11 +255,11 @@ static uint8 wifi_spi_get_parameter (wifi_spi_packets_command_enum command, wifi
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI �̼��汾��ȡ
-// ����˵��     void            �˿ں�
-// ���ز���     uint8           ״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     
-// ��ע��Ϣ     ���ú���֮�󣬹̼��汾��Ϣ���ַ�����ʽ������wifi_spi_version������
+// 函数简介     WIFI SPI 固件版本获取
+// 参数说明     void            端口号
+// 返回参数     uint8           状态 0-成功 1-错误
+// 使用示例     
+// 备注信息     调用函数之后，固件版本信息以字符串形式保存在wifi_spi_version数组中
 //-------------------------------------------------------------------------------------------------------------------
 static uint8 wifi_spi_get_version (void)
 {
@@ -276,11 +276,11 @@ static uint8 wifi_spi_get_version (void)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI MAC��ַ��ȡ
-// ����˵��     void            �˿ں�
-// ���ز���     uint8           ״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     
-// ��ע��Ϣ     ���ú���֮��MAC��ַ��Ϣ���ַ�����ʽ������wifi_spi_mac_addr������
+// 函数简介     WIFI SPI MAC地址获取
+// 参数说明     void            端口号
+// 返回参数     uint8           状态 0-成功 1-错误
+// 使用示例     
+// 备注信息     调用函数之后，MAC地址信息以字符串形式保存在wifi_spi_mac_addr数组中
 //-------------------------------------------------------------------------------------------------------------------
 static uint8 wifi_spi_get_mac_addr (void)
 {
@@ -296,12 +296,12 @@ static uint8 wifi_spi_get_mac_addr (void)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI IP��ַ��˿ںŻ�ȡ
-// ����˵��     void            �˿ں�
-// ���ز���     uint8           ״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     
-// ��ע��Ϣ     ���ú���֮��IP��ַ��˿ں���Ϣ���ַ�����ʽ������wifi_spi_ip_addr_port������
-//              ��Ҫ������Socket֮����ô˺�������������ȡ��Ϣ
+// 函数简介     WIFI SPI IP地址与端口号获取
+// 参数说明     void            端口号
+// 返回参数     uint8           状态 0-成功 1-错误
+// 使用示例     
+// 备注信息     调用函数之后，IP地址与端口号信息以字符串形式保存在wifi_spi_ip_addr_port数组中
+//              需要在连接Socket之后调用此函数才能正常获取信息
 //-------------------------------------------------------------------------------------------------------------------
 static uint8 wifi_spi_get_ip_addr_port (void)
 {
@@ -317,12 +317,12 @@ static uint8 wifi_spi_get_ip_addr_port (void)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI �������ӵ�WiFi��Ϣ����������WiFi
-// ����˵��     *wifi_ssid      WIFI����
-// ����˵��     *pass_word      WIFI����
-// ���ز���     uint8           ״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     wifi_spi_wifi_connect("SEEKFREE", "SEEKFREE123");
-// ��ע��Ϣ     wifi_spi_wifi_connect("SEEKFREE", NULL); // ����û�������WIFI�ȵ�
+// 函数简介     WIFI SPI 设置连接的WiFi信息并尝试连接WiFi
+// 参数说明     *wifi_ssid      WIFI名称
+// 参数说明     *pass_word      WIFI密码
+// 返回参数     uint8           状态 0-成功 1-错误
+// 使用示例     wifi_spi_wifi_connect("SEEKFREE", "SEEKFREE123");
+// 备注信息     wifi_spi_wifi_connect("SEEKFREE", NULL); // 连接没有密码的WIFI热点
 //-------------------------------------------------------------------------------------------------------------------
 uint8 wifi_spi_wifi_connect (char *wifi_ssid, char *pass_word)
 {
@@ -332,32 +332,32 @@ uint8 wifi_spi_wifi_connect (char *wifi_ssid, char *pass_word)
     
     if(NULL != pass_word)
     {
-        // WIFI�ȵ������뷢���ȵ�����������
+        // WIFI热点有密码发送热点名称与密码
         length = sprintf((char *)temp_buffer, "%s\r\n%s\r\n", wifi_ssid, pass_word);
     }
     else
     {
-        // WIFI�ȵ�û������ֻ��Ҫ�����ȵ�����
+        // WIFI热点没有密码只需要发送热点名称
         length = sprintf((char *)temp_buffer, "%s\r\n", wifi_ssid);
     }
     
     return_state = wifi_spi_set_parameter(WIFI_SPI_SET_WIFI_INFORMATION, temp_buffer, length, WIFI_CONNECT_TIME_OUT);
 
-    // ����IP��ַ��˿ں���Ϣ���ַ�����ʽ������wifi_spi_ip_addr_port������
+    // 本机IP地址与端口号信息以字符串形式保存在wifi_spi_ip_addr_port数组中
     wifi_spi_get_ip_addr_port();
 
     return return_state;
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI �������ӵ�Socket��Ϣ����������Socket
-// ����˵��     *transport_type ��������
-// ����˵��     *ip_addr        IP��ַ
-// ����˵��     *port           Ŀ��˿ں�
-// ����˵��     *local_port     �����˿ں�
-// ���ز���     uint8           ״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     wifi_spi_socket_connect("TCP", "192.168.2.5", "8080", "6060");
-// ��ע��Ϣ     
+// 函数简介     WIFI SPI 设置连接的Socket信息并尝试连接Socket
+// 参数说明     *transport_type 传输类型
+// 参数说明     *ip_addr        IP地址
+// 参数说明     *port           目标端口号
+// 参数说明     *local_port     本机端口号
+// 返回参数     uint8           状态 0-成功 1-错误
+// 使用示例     wifi_spi_socket_connect("TCP", "192.168.2.5", "8080", "6060");
+// 备注信息     
 //-------------------------------------------------------------------------------------------------------------------
 uint8 wifi_spi_socket_connect (char *transport_type, char *ip_addr, char *port, char *local_port)
 {
@@ -369,18 +369,18 @@ uint8 wifi_spi_socket_connect (char *transport_type, char *ip_addr, char *port, 
 
     return_state = wifi_spi_set_parameter(WIFI_SPI_SET_SOCKET_INFORMATION, temp_buffer, length, SOCKET_CONNECT_TIME_OUT);
 
-    // ����IP��ַ��˿ں���Ϣ���ַ�����ʽ������wifi_spi_ip_addr_port������
+    // 本机IP地址与端口号信息以字符串形式保存在wifi_spi_ip_addr_port数组中
     wifi_spi_get_ip_addr_port();
 
     return return_state;
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI �Ͽ�Socket����
-// ����˵��     void            
-// ���ز���     uint8           ״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     wifi_spi_socket_disconnect();
-// ��ע��Ϣ
+// 函数简介     WIFI SPI 断开Socket连接
+// 参数说明     void            
+// 返回参数     uint8           状态 0-成功 1-错误
+// 使用示例     wifi_spi_socket_disconnect();
+// 备注信息
 //-------------------------------------------------------------------------------------------------------------------
 uint8 wifi_spi_socket_disconnect (void)
 {
@@ -390,11 +390,11 @@ uint8 wifi_spi_socket_disconnect (void)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI ����λ
-// ����˵��     void            
-// ���ز���     uint8           ״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     
-// ��ע��Ϣ     
+// 函数简介     WIFI SPI 软复位
+// 参数说明     void            
+// 返回参数     uint8           状态 0-成功 1-错误
+// 使用示例     
+// 备注信息     
 //-------------------------------------------------------------------------------------------------------------------
 uint8 wifi_spi_reset (void)
 {
@@ -417,11 +417,11 @@ uint8 wifi_spi_reset (void)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI UDPģʽʱ�������ͺ���
-// ����˵��     void
-// ���ز���     uint8           ״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     
-// ��ע��Ϣ     ��UDPģʽ��ģ���յ����ݺ��ȴ�2���룬2�����δ�յ�����������ͨ��socket���͵����磬���ϣ�����������������ݴ�����Ϻ���ô˺���
+// 函数简介     WIFI SPI UDP模式时立即发送函数
+// 参数说明     void
+// 返回参数     uint8           状态 0-成功 1-错误
+// 使用示例     
+// 备注信息     在UDP模式下模块收到数据后会等待2毫秒，2毫秒后未收到数据则将数据通过socket发送到网络，如果希望立即发送则在数据传输完毕后调用此函数
 //-------------------------------------------------------------------------------------------------------------------
 uint8 wifi_spi_udp_send_now (void)
 {
@@ -430,7 +430,7 @@ uint8 wifi_spi_udp_send_now (void)
     
     if(WIFI_SPI_IDLE == wifi_spi_mutex)
     {
-        // ��ͨѶ״̬����Ϊæ
+        // 将通讯状态设置为忙
         wifi_spi_mutex = WIFI_SPI_BUSY;
         do
         {
@@ -439,28 +439,28 @@ uint8 wifi_spi_udp_send_now (void)
                 break;
             }
 
-            // ������ʼsocket����
+            // 立即开始socket发送
             temp_packets.head.command = WIFI_SPI_UDP_SEND;
             temp_packets.head.length = 0;
             wifi_spi_transfer_command(&temp_packets, WIFI_SPI_RECVIVE_SIZE);
             
-            // ����յ��İ����Ƿ�������
+            // 检查收到的包中是否有数据
             if((WIFI_SPI_REPLY_DATA_START == temp_packets.head.command) || (WIFI_SPI_REPLY_DATA_END == temp_packets.head.command))
             {
-                // ������յ�������
+                // 保存接收到的数据
                 if(temp_packets.head.length)
                 {
                     fifo_write_buffer(&wifi_spi_fifo, temp_packets.buffer, temp_packets.head.length);
                 }
             }
             
-            // �ȴ�Ӧ���ź�
+            // 等待应答信号
             if(wifi_spi_wait_idle(OTHER_TIME_OUT))
             {
                 break;
             }
             
-            // ����Ӧ���ź�
+            // 接收应答信号
             temp_packets.head.command = WIFI_SPI_DATA;
             temp_packets.head.length = 0;
             wifi_spi_transfer_command(&temp_packets, temp_packets.head.length);
@@ -472,7 +472,7 @@ uint8 wifi_spi_udp_send_now (void)
             
         }while(0);
         
-        // ��ͨѶ״̬����Ϊ����
+        // 将通讯状态设置为空闲
         wifi_spi_mutex = WIFI_SPI_IDLE;
     } 
     
@@ -480,22 +480,22 @@ uint8 wifi_spi_udp_send_now (void)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI ���ݿ鷢�ͺ�����ͬ����������
-// ����˵��     *buff           ��Ҫ���͵����ݵ�ַ
-// ����˵��     length          ���ͳ���
-// ���ز���     uint32          ʣ��δ���͵ĳ���
-// ʹ��ʾ��     wifi_spi_send_buffer(buffer, 100);
-// ��ע��Ϣ     
+// 函数简介     WIFI SPI 数据块发送函数并同步接收数据
+// 参数说明     *buff           需要发送的数据地址
+// 参数说明     length          发送长度
+// 返回参数     uint32          剩余未发送的长度
+// 使用示例     wifi_spi_send_buffer(buffer, 100);
+// 备注信息     
 //-------------------------------------------------------------------------------------------------------------------
 uint32 wifi_spi_send_buffer (const uint8 *buffer, uint32 length)
 {
     uint16 send_length;
     wifi_spi_packets_struct temp_packets;
     
-    // ���WIFI SPI״̬������������жϻ����߳����Ѿ�������ͨѶ���򱾴β��ܷ�������
+    // 检查WIFI SPI状态，如果在其他中断或者线程中已经发起了通讯，则本次不能发送数据
     if(WIFI_SPI_IDLE == wifi_spi_mutex)
     {
-        // ��ͨѶ״̬����Ϊæ
+        // 将通讯状态设置为忙
         wifi_spi_mutex = WIFI_SPI_BUSY;
         
         while(length)
@@ -509,10 +509,10 @@ uint32 wifi_spi_send_buffer (const uint8 *buffer, uint32 length)
             
             wifi_spi_transfer_data(buffer, &temp_packets, send_length);
             
-            // ����յ��İ����Ƿ�������
+            // 检查收到的包中是否有数据
             if((WIFI_SPI_REPLY_DATA_START == temp_packets.head.command) || (WIFI_SPI_REPLY_DATA_END == temp_packets.head.command))
             {
-                // ������յ�������
+                // 保存接收到的数据
                 if(temp_packets.head.length)
                 {
                     fifo_write_buffer(&wifi_spi_fifo, temp_packets.buffer, temp_packets.head.length);
@@ -523,7 +523,7 @@ uint32 wifi_spi_send_buffer (const uint8 *buffer, uint32 length)
             buffer += send_length;
         }
         
-        // ������һ�εĽ����Ƿ����е����ݶ��������
+        // 检查最后一次的接收是否将所有的数据都接收完毕
         while(WIFI_SPI_REPLY_DATA_START == temp_packets.head.command)
         {
             if(wifi_spi_wait_idle(OTHER_TIME_OUT))
@@ -531,14 +531,14 @@ uint32 wifi_spi_send_buffer (const uint8 *buffer, uint32 length)
                 break;
             }
             
-            // ������ȡģ��ʣ������
+            // 继续读取模块剩余数据
             temp_packets.head.command = WIFI_SPI_DATA;
             temp_packets.head.length  = 0;
             wifi_spi_transfer_command(&temp_packets, WIFI_SPI_RECVIVE_SIZE);
-            // ����յ��İ����Ƿ�������
+            // 检查收到的包中是否有数据
             if((WIFI_SPI_REPLY_DATA_START == temp_packets.head.command) || (WIFI_SPI_REPLY_DATA_END == temp_packets.head.command))
             {
-                // ������յ�������
+                // 保存接收到的数据
                 if(temp_packets.head.length)
                 {
                     fifo_write_buffer(&wifi_spi_fifo, temp_packets.buffer, temp_packets.head.length);
@@ -551,12 +551,12 @@ uint32 wifi_spi_send_buffer (const uint8 *buffer, uint32 length)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WIFI SPI ��ȡ������
-// ����˵��     *buff           ���ջ�����
-// ����˵��     length          ��ȡ���ݳ���
-// ���ز���     uint32          ʵ�ʶ�ȡ���ݳ���
-// ʹ��ʾ��     wifi_spi_read_buffer(buffer, 100);
-// ��ע��Ϣ     
+// 函数简介     WIFI SPI 读取缓冲区
+// 参数说明     *buff           接收缓冲区
+// 参数说明     length          读取数据长度
+// 返回参数     uint32          实际读取数据长度
+// 使用示例     wifi_spi_read_buffer(buffer, 100);
+// 备注信息     
 //-------------------------------------------------------------------------------------------------------------------
 uint32 wifi_spi_read_buffer (uint8 *buffer, uint32 length)
 {
@@ -566,13 +566,13 @@ uint32 wifi_spi_read_buffer (uint8 *buffer, uint32 length)
 #if(1 == WIFI_SPI_READ_TRANSFER)
     
     wifi_spi_packets_struct temp_packets;
-    // ���WIFI SPI״̬������������жϻ����߳����Ѿ�������ͨѶ���򱾴β��ܷ�������
+    // 检查WIFI SPI状态，如果在其他中断或者线程中已经发起了通讯，则本次不能发送数据
     if(WIFI_SPI_IDLE == wifi_spi_mutex)
     {
-        // ��ͨѶ״̬����Ϊæ
+        // 将通讯状态设置为忙
         wifi_spi_mutex = WIFI_SPI_BUSY;
         
-        // ����ͨѶ�鿴ģ�����Ƿ�������δ��ȡ
+        // 发起通讯查看模块内是否有数据未读取
         do
         {
             if(wifi_spi_wait_idle(OTHER_TIME_OUT))
@@ -582,10 +582,10 @@ uint32 wifi_spi_read_buffer (uint8 *buffer, uint32 length)
             temp_packets.head.command = WIFI_SPI_DATA;
             temp_packets.head.length  = 0;
             wifi_spi_transfer_command(&temp_packets, WIFI_SPI_RECVIVE_SIZE);
-            // ����յ��İ����Ƿ�������
+            // 检查收到的包中是否有数据
             if((WIFI_SPI_REPLY_DATA_START == temp_packets.head.command) || (WIFI_SPI_REPLY_DATA_END == temp_packets.head.command))
             {
-                // ������յ�������
+                // 保存接收到的数据
                 if(temp_packets.head.length)
                 {
                     fifo_write_buffer(&wifi_spi_fifo, temp_packets.buffer, temp_packets.head.length);
@@ -601,11 +601,11 @@ uint32 wifi_spi_read_buffer (uint8 *buffer, uint32 length)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     ��ȡCH32V307оƬ����
-// ����˵��     void
-// ���ز���     uint8           ���� 0-����0��1 1-�������� 2-����2
-// ʹ��ʾ��
-// ��ע��Ϣ
+// 函数简介     获取CH32V307芯片批号
+// 参数说明     void
+// 返回参数     uint8           批号 0-批号0或1 1-其他批号 2-批号2
+// 使用示例
+// 备注信息
 //-------------------------------------------------------------------------------------------------------------------
 static uint8 get_mcu_version (void)
 {
@@ -625,30 +625,30 @@ static uint8 get_mcu_version (void)
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// �������     WiFi ģ���ʼ��
-// ����˵��     *wifi_ssid      Ŀ�����ӵ� WiFi ������ �ַ�����ʽ
-// ����˵��     *pass_word      Ŀ�����ӵ� WiFi ������ �ַ�����ʽ
-// ���ز���     uint8           ģ���ʼ��״̬ 0-�ɹ� 1-����
-// ʹ��ʾ��     wifi_spi_init("SEEKFREE", "SEEKFREE123");
-// ��ע��Ϣ     wifi_spi_init("SEEKFREE", NULL); // ����û�������WIFI�ȵ�
+// 函数简介     WiFi 模块初始化
+// 参数说明     *wifi_ssid      目标连接的 WiFi 的名称 字符串形式
+// 参数说明     *pass_word      目标连接的 WiFi 的密码 字符串形式
+// 返回参数     uint8           模块初始化状态 0-成功 1-错误
+// 使用示例     wifi_spi_init("SEEKFREE", "SEEKFREE123");
+// 备注信息     wifi_spi_init("SEEKFREE", NULL); // 连接没有密码的WIFI热点
 //-------------------------------------------------------------------------------------------------------------------
 uint8 wifi_spi_init (char *wifi_ssid, char *pass_word)
 {
     uint8 return_state = 0;
     
     fifo_init(&wifi_spi_fifo, FIFO_DATA_8BIT, wifi_spi_buffer, WIFI_SPI_RECVIVE_FIFO_SIZE);
-    spi_init(WIFI_SPI_INDEX, SPI_MODE3, WIFI_SPI_SPEED, WIFI_SPI_SCK_PIN, WIFI_SPI_MOSI_PIN, WIFI_SPI_MISO_PIN, SPI_CS_NULL);//Ӳ��SPI��ʼ��
+    spi_init(WIFI_SPI_INDEX, SPI_MODE3, WIFI_SPI_SPEED, WIFI_SPI_SCK_PIN, WIFI_SPI_MOSI_PIN, WIFI_SPI_MISO_PIN, SPI_CS_NULL);//硬件SPI初始化
     SPI2->HSCR = 1;
     gpio_init(WIFI_SPI_CS_PIN,  GPO, 1, GPO_PUSH_PULL);
     gpio_init(WIFI_SPI_RST_PIN, GPO, 1, GPO_PUSH_PULL);
     gpio_init(WIFI_SPI_INT_PIN, GPI, 0, GPI_PULL_DOWN);
     
-    // ��λ
+    // 复位
     gpio_set_level(WIFI_SPI_RST_PIN, 0);
     system_delay_ms(10);
     gpio_set_level(WIFI_SPI_RST_PIN, 1);
     
-    // �ȴ�ģ���ʼ��
+    // 等待模块初始化
     system_delay_ms(100);
     wifi_spi_mutex = WIFI_SPI_IDLE;
 
@@ -656,17 +656,17 @@ uint8 wifi_spi_init (char *wifi_ssid, char *pass_word)
     {
         if(get_mcu_version() == 0)
         {
-            spi_init(WIFI_SPI_INDEX, SPI_MODE3, WIFI_SPI_SPEED / 2, WIFI_SPI_SCK_PIN, WIFI_SPI_MOSI_PIN, WIFI_SPI_MISO_PIN, SPI_CS_NULL);//Ӳ��SPI��ʼ��
+            spi_init(WIFI_SPI_INDEX, SPI_MODE3, WIFI_SPI_SPEED / 2, WIFI_SPI_SCK_PIN, WIFI_SPI_MOSI_PIN, WIFI_SPI_MISO_PIN, SPI_CS_NULL);//硬件SPI初始化
         }
 
-        // �̼��汾��Ϣ���ַ�����ʽ������wifi_spi_version������
+        // 固件版本信息以字符串形式保存在wifi_spi_version数组中
         return_state = wifi_spi_get_version();
         if(return_state)
         {
             break;
         }
 
-        // MAC��ַ��Ϣ���ַ�����ʽ������wifi_spi_mac_addr������
+        // MAC地址信息以字符串形式保存在wifi_spi_mac_addr数组中
         wifi_spi_get_mac_addr();
 
 

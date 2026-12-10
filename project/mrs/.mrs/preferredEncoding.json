@@ -2,7 +2,11 @@
 	"details": [
 		{
 			"file": "user_c/main.c",
-			"encoding": "gbk"
+			"encoding": "utf8"
+		},
+		{
+			"file": "code/car_encoder.h",
+			"encoding": "utf8"
 		}
 	]
 }
