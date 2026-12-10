@@ -44,7 +44,7 @@
 #define FLYCAR_PREVIEW_PERCENT          60                                                      // 视觉前瞻比例，限制在 15～90
 #define FLYCAR_CAMERA_ROTATE_180        1                                                       // 摄像头旋转 180°，实车需根据安装方向设置
 #define FLYCAR_LINE_POLARITY            VISION_LINE_BRIGHT                                      // 视觉识别主线为亮色，实车需根据赛道颜色设置
-#define FLYCAR_RING_PERIMETER_COUNTS    151000u                                                 // 六边形约 1.8 m，实车测一圈后修正
+#define FLYCAR_RING_PERIMETER_COUNTS    0u                                                      // 不绑定单一周长；按图像环岛事件判断
 
 typedef enum
 {

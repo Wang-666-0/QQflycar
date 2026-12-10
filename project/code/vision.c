@@ -658,9 +658,11 @@ track_rows:
             ++near_split_rows;
         if (!n) continue;
         /* 近处已有多条平行线时，不允许把预设岔路方向用于邻线。
-           真岔路近处仍是单线，只在中远处分开时启用路线偏好。 */
+           已出现非岔路画面后，停止继续施加旧岔路方向奖励；
+           清除计数仍按原来的多帧条件，避免一次岔路计数多次。 */
         pick = choose_run(runs, n, prev, ctx->ring_side,
                           ctx->ring_phase == VISION_RING_IDLE && !hint &&
+                          (!ctx->fork_active || ctx->fork_clear_frames == 0) &&
                           symmetric_split_rows >= 2 &&
                           y < h * 2 / 3 && near_split_rows <= 2 ?
                           fork_side : 0, w);

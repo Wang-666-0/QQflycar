@@ -73,5 +73,48 @@ int main(void)
             vision.result.corner_angle_deg != -side * 90) return 3;
     }
     puts("calibrated synthetic ring exit to corner: OK");
+    /* 周长设为 0 时，不同里程下都必须依赖绕行证据而非固定距离。 */
+    for (i = 0; i < 2; ++i)
+    {
+        clear_frame();
+        vision_set_ring_perimeter(&vision, 0);
+        vision.ring_phase = VISION_RING_CIRCLE;
+        vision.distance_counts = i ? 250000u : 1000u;
+        line(94, 0, 94, 119, 3);
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.ring_phase != VISION_RING_CIRCLE) return 6;
+        vision.ring_entry_revisited = 1;
+        vision.ring_corner_count = 4;
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.ring_phase != VISION_RING_EXIT_READY) return 7;
+    }
+    /* 同一视觉上下文：岔路后立即出现左右直角，检查是否被岔路记忆覆盖。 */
+    for (side = -1; side <= 1; side += 2)
+    {
+        clear_frame();
+        line(94, 119, 94, 70, 3);
+        line(94, 70, 54, 8, 3);
+        line(94, 70, 134, 8, 3);
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.result.feature != VISION_FORK || !vision.fork_active) return 4;
+        empty_frame();
+        line(94, 0, 94, 119, 3);
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (!vision.fork_active || vision.fork_clear_frames != 1 || vision.fork_passes)
+            return 8;
+        empty_frame();
+        line(94, 119, 94, 60, 3);
+        line(94, 60, 94 + side * 78, 60, 3);
+        for (i = 0; i < 2; ++i)
+            vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.result.corner_angle_deg != -side * 90)
+        {
+            printf("fork->corner side=%d feature=%d hint=%d ring=%d corner=%d\n",
+                   side, vision.result.feature, vision.last_ring_hint,
+                   vision.ring_phase, vision.result.corner_angle_deg);
+            return 5;
+        }
+    }
+    puts("calibrated synthetic fork to corner: OK");
     return 0;
 }
