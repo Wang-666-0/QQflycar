@@ -17,6 +17,8 @@
 #define RING_REVISIT_CORNERS 4 /* 避免刚入环时把同一入口误当作绕行一圈 */
 #define RING_CLEAR_FRAMES    5
 #define RING_EXIT_CORNER_FRAMES 2 /* 已确认出口且无支线时，下一个独立直角的确认帧数 */
+#define RING_EXIT_STRAIGHT_FRAMES 10 /* 见出口后连续干净长直道无分叉，兜底确认已驶上出环道 */
+#define RING_ESCAPE_STRAIGHT_FRAMES 12 /* 环内连续长直道无分支帧数，自动脱离误触发的环状态 */
 #define RING_COOLDOWN_FRAMES 60
 #define RING_TIMEOUT_FRAMES  500
 #define RING_EXIT_DISTANCE_PERCENT 100 /* 达到实测一圈后允许寻找对侧出口 */
@@ -508,7 +510,8 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
     int near_split_rows = 0;
     int valid_rows = 0, roi_valid_rows = 0;
     int target, error, fork_side, retry = 0, corner_released = 0;
-    int preview_lead = 0, corner_entry_x = -1;
+    int preview_lead = 0, corner_entry_x = -1, corner_dead_end = 0;
+    uint8_t exit_corner_preconfirmed = 0;
     int near_x, mid_x, far_x, preview, mid_direction, far_direction;
     int16_t maze_left[VISION_MAX_H], maze_right[VISION_MAX_H];
     int maze_found;
@@ -582,10 +585,12 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
             ctx->ring_exit_confirmed = 0;
             ctx->ring_exit_corner_frames = 0;
             ctx->ring_exit_corner_side = 0;
+            ctx->ring_exit_straight_frames = 0;
+            ctx->ring_escape_frames = 0;
             ctx->ring_entry_revisited = 0;
             ctx->ring_branch_active = 1;
             ctx->ring_bend_active = 0;
-            ctx->ring_straight_frames = 3;
+            ctx->ring_straight_frames = 2;
             ctx->fork_active = 0;
         }
     }
@@ -691,7 +696,7 @@ track_rows:
         r->valid[y] = 1;
         prev = r->center[y];
         if (runs[pick].width >= WIDE_RUN_MIN &&
-            y > h / 6 && y < h * 5 / 6)
+            y > h / 6 && y < h * 9 / 10)
         {
             ++wide_rows;
             /* 最靠近车的一行可能只碰到横臂末端；用最宽的一行判断左右方向。 */
@@ -827,6 +832,52 @@ track_rows:
     r->feature = mid_count && (r->bend_strength > 6 ||
                  abs_i(r->heading) > 8 || abs_i(r->curvature) > 6) ?
                  VISION_BEND : VISION_STRAIGHT;
+    /* 出环后车身若带 12°～20° 偏角接近直角，横臂在图像中倾斜导致单行切片宽度不足 44 像素；
+       检查 5 行紧凑窗口的合并横向包络与上方主线断头特征，补回被斜切的直角横臂。 */
+    if (wide_rows < 2 && near_count >= 4 && split_rows < 2 && near_split_rows == 0)
+    {
+        int stem_x = clamp_i(near_sum / near_count, 1, w - 2);
+        for (y = h / 6 + 4; y <= h * 9 / 10 - 6; ++y)
+        {
+            int k, env_l = w, env_r = 0, medium_rows = 0, all_valid = 1;
+            int above_check = 0, below_check = 0;
+            for (k = 0; k < 5; ++k)
+            {
+                int ry = y + k, rw;
+                if (!r->valid[ry]) { all_valid = 0; break; }
+                rw = r->right[ry] - r->left[ry] + 1;
+                if (rw >= 22) ++medium_rows;
+                if (r->left[ry] < env_l) env_l = r->left[ry];
+                if (r->right[ry] > env_r) env_r = r->right[ry];
+            }
+            if (!all_valid || medium_rows < 2 || env_r - env_l + 1 < WIDE_RUN_MIN + 4)
+                continue;
+            for (k = y + 5; k < h - 1 && k <= y + 5 + h / 5; ++k)
+                if (r->valid[k] && r->right[k] - r->left[k] + 1 <= NORMAL_RUN_MAX &&
+                    abs_i(r->center[k] - stem_x) <= w / 7)
+                    ++below_check;
+            if (below_check < 3) continue;
+            for (k = y - 2; k >= 1 && k >= y - h / 5; --k)
+            {
+                run_t ar[16];
+                int an = row_runs(r, w, k, ar, 16), ai;
+                for (ai = 0; ai < an; ++ai)
+                    if (ar[ai].width <= NORMAL_RUN_MAX &&
+                        abs_i(ar[ai].center - stem_x) <= 16)
+                        { ++above_check; break; }
+                if (above_check) break;
+            }
+            if (above_check == 0)
+            {
+                wide_y = y + 2;
+                wide_left = env_l;
+                wide_right = env_r;
+                widest_run = env_r - env_l + 1;
+                wide_rows = 2;
+                break;
+            }
+        }
+    }
     /* 低机位下横向白线会显得更厚；允许最多约 1/5 帧高的宽行。
        再厚的整块亮区仍不按直角处理。 */
     if (wide_y >= 0 && wide_rows >= 2 && wide_rows <= h / 5)
@@ -868,6 +919,7 @@ track_rows:
         {
             r->feature = VISION_TURN_RIGHT;
             corner_entry_x = x;
+            corner_dead_end = (above <= 1);
             target = x + (wide_right - x) *
                      clamp_i((wide_y - h / 4) * 100 / (h / 2), 20, 100) / 250;/*改前瞻*/
         }
@@ -876,9 +928,17 @@ track_rows:
         {
             r->feature = VISION_TURN_LEFT;
             corner_entry_x = x;
+            corner_dead_end = (above <= 1);
             target = x + (wide_left - x) *
                      clamp_i((wide_y - h / 4) * 100 / (h / 2), 20, 100) / 250;
         }
+    }
+    /* 出环冷却期内若遇到上方主线彻底断头的单侧直角，侧后方残留弧线产生的 hint
+       不属于环岛入/出口（真环岛主线向上持续不断头），清除虚假 hint 防止误杀直角。 */
+    if (ctx->ring_phase == VISION_RING_COOLDOWN && corner_entry_x >= 0 && corner_dead_end)
+    {
+        hint = 0;
+        ctx->last_ring_hint = 0;
     }
     /* 折角由远及近时逐渐增加转向量，近处最多取横臂约 2/3，
        比旧版取 1/2 更能在低机位下及时切入直角；横臂短暂被车头挡住时继续
@@ -943,7 +1003,7 @@ track_rows:
         }
         if (bend)
         {
-            if (!ctx->ring_bend_active && ctx->ring_straight_frames >= 3)
+            if (!ctx->ring_bend_active && ctx->ring_straight_frames >= 2)
             {
                 ++ctx->ring_corner_count;
                 ctx->ring_bend_active = 1;
@@ -952,27 +1012,85 @@ track_rows:
         }
         else if (!bend)
         {
-            if (ctx->ring_straight_frames < 3) ++ctx->ring_straight_frames;
-            if (ctx->ring_straight_frames >= 3) ctx->ring_bend_active = 0;
+            if (ctx->ring_straight_frames < 2) ++ctx->ring_straight_frames;
+            if (ctx->ring_straight_frames >= 2) ctx->ring_bend_active = 0;
+        }
+        /* 若误入“类似环岛的圈”且已驶上无分支长直道，自动脱困解锁后续直角识别。 */
+        if (!ctx->ring_perimeter_counts && !hint &&
+            split_rows == 0 && near_split_rows == 0 && wide_rows < 2 &&
+            r->confidence >= 60 && far_count >= 8 &&
+            r->bend_strength <= 6 && abs_i(r->heading) <= 8)
+        {
+            if (++ctx->ring_escape_frames >= RING_ESCAPE_STRAIGHT_FRAMES)
+            {
+                ctx->ring_phase = VISION_RING_COOLDOWN;
+                ctx->ring_cooldown_frames = RING_COOLDOWN_FRAMES;
+                ctx->ring_side = 0;
+                ctx->ring_escape_frames = 0;
+            }
+        }
+        else
+        {
+            ctx->ring_escape_frames = 0;
         }
         /* 非零周长按实测一圈开放出口，不再额外等 1.3 圈而错过短出口。
            周长未标定时才用入口重访/转角数退化判断。 */
-        if (!ctx->ring_perimeter_counts &&
+        if (ctx->ring_phase == VISION_RING_CIRCLE && !ctx->ring_perimeter_counts &&
             (ctx->ring_entry_revisited || ctx->ring_corner_count >= 8))
             ctx->ring_phase = VISION_RING_EXIT_READY;
+    }
+    else if (ctx->ring_phase == VISION_RING_EXIT_READY && !ctx->ring_exit_seen)
+    {
+        /* 已进入待出环但出口支线未被单独捕获，若已连续驶上干净长直道则同样自动脱困。 */
+        if (!ctx->ring_perimeter_counts && !hint &&
+            split_rows == 0 && near_split_rows == 0 && wide_rows < 2 &&
+            r->confidence >= 60 && far_count >= 8 &&
+            r->bend_strength <= 6 && abs_i(r->heading) <= 8)
+        {
+            if (++ctx->ring_escape_frames >= RING_ESCAPE_STRAIGHT_FRAMES)
+            {
+                ctx->ring_phase = VISION_RING_COOLDOWN;
+                ctx->ring_cooldown_frames = RING_COOLDOWN_FRAMES;
+                ctx->ring_side = 0;
+                ctx->ring_escape_frames = 0;
+            }
+        }
+        else
+        {
+            ctx->ring_escape_frames = 0;
+        }
     }
     if (ctx->ring_phase == VISION_RING_EXIT_READY && ctx->ring_exit_seen)
     {
         int corner_side;
-        /* 看见支线还不等于已驶出：远区选线必须确实朝出口侧延伸。 */
+        /* 看见支线还不等于已驶出：远区选线朝出口侧延伸，或车身已切线对准出环直道且原环圈向内侧剥离；
+           若已驶上连续干净长直道（超过环内折边长度），也兜底确认出口。 */
         if (far_count >= 4 &&
-            ctx->ring_side * (far_x - near_x) > w / 16)
+            (ctx->ring_side * (far_x - near_x) > w / 16 ||
+             ((split_rows >= 2 || hint == ctx->ring_side) &&
+              ctx->ring_side * (far_x - near_x) > w / 28) ||
+             (split_rows >= 3 && hint == ctx->ring_entry_side &&
+              ctx->ring_side * (far_x - near_x) >= -2)))
             ctx->ring_exit_confirmed = 1;
+        if (!ctx->ring_exit_confirmed)
+        {
+            if (!hint && wide_rows == 0 && split_rows == 0 &&
+                near_split_rows == 0 && r->confidence >= 60 && far_count >= 8 &&
+                r->bend_strength <= 6 && abs_i(r->heading) <= 8)
+            {
+                if (++ctx->ring_exit_straight_frames >= RING_EXIT_STRAIGHT_FRAMES)
+                    ctx->ring_exit_confirmed = 1;
+            }
+            else
+            {
+                ctx->ring_exit_straight_frames = 0;
+            }
+        }
         /* 已经确认选上出口线后，若主线接着出现连续同方向直角，
            提前完成交接；不能凭一次横臂就认定已出环。 */
         corner_side = r->feature == VISION_TURN_LEFT ? -1 :
                       (r->feature == VISION_TURN_RIGHT ? 1 : 0);
-        if (ctx->ring_exit_confirmed && !hint && r->confidence >= 50 &&
+        if (ctx->ring_exit_confirmed && (!hint || corner_dead_end) && r->confidence >= 50 &&
             corner_entry_x >= 0 && corner_side && near_split_rows <= 2 &&
             symmetric_split_rows < BRANCH_ROWS_MIN)
         {
@@ -989,16 +1107,25 @@ track_rows:
             ctx->ring_exit_corner_side = 0;
             ctx->ring_exit_corner_frames = 0;
         }
-        if (hint || !ctx->ring_exit_confirmed || r->confidence < 20)
+        if (hint && !(ctx->ring_exit_confirmed && corner_dead_end))
             ctx->ring_clear_frames = 0;
-        else if (++ctx->ring_clear_frames >= RING_CLEAR_FRAMES ||
-                 ctx->ring_exit_corner_frames >= RING_EXIT_CORNER_FRAMES)
+        else if (!ctx->ring_exit_confirmed || r->confidence < 20)
+            ctx->ring_clear_frames = 0;
+        else if (ctx->ring_exit_corner_frames >= RING_EXIT_CORNER_FRAMES ||
+                 ++ctx->ring_clear_frames >= RING_CLEAR_FRAMES)
         {
+            if (ctx->ring_exit_corner_frames >= RING_EXIT_CORNER_FRAMES)
+            {
+                exit_corner_preconfirmed = 1;
+                hint = 0;
+                ctx->last_ring_hint = 0;
+            }
             ctx->ring_phase = VISION_RING_COOLDOWN;
             ctx->ring_cooldown_frames = RING_COOLDOWN_FRAMES;
             ctx->ring_side = 0;
             ctx->ring_exit_corner_side = 0;
             ctx->ring_exit_corner_frames = 0;
+            ctx->ring_exit_straight_frames = 0;
         }
     }
     if (ctx->ring_phase == VISION_RING_EXIT_READY && ctx->ring_exit_seen)
@@ -1048,6 +1175,7 @@ track_rows:
         r->corner_angle_deg = r->feature == VISION_TURN_LEFT ? 90 : -90;
         r->corner_row = (uint8_t)wide_y;
         r->corner_entry_error = (int16_t)(corner_entry_x - w / 2);
+        r->corner_preconfirmed = exit_corner_preconfirmed;
     }
 
     r->preview_x = (int16_t)target;

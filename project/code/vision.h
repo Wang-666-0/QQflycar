@@ -62,6 +62,7 @@ typedef struct
     uint8_t bend_strength;     /* 相邻近/中/远区最大横移，像素量，不是物理曲率 */
     uint8_t switchback;        /* 中段与远段明显反向：先跟当前弯，并预告下一弯减速 */
     uint8_t turn_transition;   /* 已解除旧直角或确认反向新目标，避免旧误差继续拖住 */
+    uint8_t corner_preconfirmed;/* 出环交接时视觉已连续两帧确认同向直角，驱动层无需再等第3帧 */
     int8_t corner_angle_deg;   /* 本帧确认的直角，+90 左转、-90 右转、0 无 */
     uint8_t corner_row;        /* 处理后图像中的横臂行号；透视开启时为透视图坐标 */
     int16_t corner_entry_error;/* 处理后图像中的入口偏差，向右为正，单位像素 */
@@ -105,6 +106,8 @@ typedef struct
     uint8_t ring_exit_confirmed; /* 已选中的远区线确实朝出口侧延伸，才允许结束出环 */
     int8_t ring_exit_corner_side; /* 出口后的直角候选方向；跨帧必须一致 */
     uint8_t ring_exit_corner_frames; /* 连续确认独立直角的帧数 */
+    uint8_t ring_exit_straight_frames; /* 见到出口后连续无分支单线帧数，防止近接直角截断远区卡死 */
+    uint8_t ring_escape_frames; /* 环内连续长直道帧数，误入类似环岛的圈后自动脱困 */
     uint8_t ring_entry_revisited; /* 绕行后再次见到入口支线，允许寻找对侧出口 */
     uint8_t ring_branch_active;   /* 同一连接点连续出现在多帧时只计一次 */
     uint32_t distance_counts;  /* 前进路程累计：左轮反向、右轮正向的有符号平均 */

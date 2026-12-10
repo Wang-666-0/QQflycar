@@ -214,12 +214,21 @@ static void drive_from_vision(const vision_result_t *r, float heading_deg)
             corner_target_deg = r->corner_angle_deg;
             corner_frames = 0;
         }
-        if (corner_frames < FLYCAR_CORNER_CONFIRM_FRAMES) ++corner_frames;
+        if (r->corner_preconfirmed)
+        {
+            corner_frames = FLYCAR_CORNER_CONFIRM_FRAMES;
+        }
+        else if (corner_frames < FLYCAR_CORNER_CONFIRM_FRAMES)
+        {
+            ++corner_frames;
+        }
         corner_row = r->corner_row;
         corner_entry_error = r->corner_entry_error;
         corner_phase = CORNER_APPROACH;
     }
-    else if (!(standalone_corner && corner_phase == CORNER_APPROACH &&
+    else if (!((vision.ring_phase == VISION_RING_IDLE ||
+                vision.ring_phase == VISION_RING_COOLDOWN) &&
+               corner_phase == CORNER_APPROACH &&
                corner_frames >= FLYCAR_CORNER_CONFIRM_FRAMES &&
                corner_direction(r) == corner_target_deg && (visible || r->sparse_corner)))
     {
