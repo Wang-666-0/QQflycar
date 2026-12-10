@@ -528,10 +528,25 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
     }
     /* 输入无效或画面几乎无明暗对比时，直接报告丢线。 */
     if (!gray || w < 16 || w > VISION_MAX_W || h < 16 || h > VISION_MAX_H ||
-        stride < width) { ctx->ring_exit_corner_frames = 0; r->feature = VISION_LOST; return; }
+        stride < width)
+    {
+        /* 无效帧不能把相隔很久的两次侧线提示拼成连续入环证据。 */
+        if (ctx->ring_phase == VISION_RING_IDLE)
+            ctx->ring_hint_frames = ctx->ring_entry_gap_frames = 0;
+        ctx->ring_exit_corner_frames = 0;
+        r->feature = VISION_LOST;
+        return;
+    }
 
     r->threshold = otsu(gray, w, h, stride, ctx->rotate_180, &contrast);
-    if (contrast < 18) { ctx->ring_exit_corner_frames = 0; r->feature = VISION_LOST; return; }
+    if (contrast < 18)
+    {
+        if (ctx->ring_phase == VISION_RING_IDLE)
+            ctx->ring_hint_frames = ctx->ring_entry_gap_frames = 0;
+        ctx->ring_exit_corner_frames = 0;
+        r->feature = VISION_LOST;
+        return;
+    }
     make_mask(r, gray, w, h, stride, r->threshold,
               ctx->line_polarity == VISION_LINE_DARK, ctx->rotate_180);
 #if VISION_PERSPECTIVE_ENABLE

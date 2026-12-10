@@ -49,6 +49,51 @@ int main(void)
         return 1;
     }
     if (calibrated_scenarios_main()) return 1;
+    /* 约 120° 内角的单条折线，即使连续出现多帧，也不能仅因拐角触发环岛。 */
+    for (side = -1; side <= 1; side += 2)
+    {
+        int offset;
+        for (offset = -12; offset <= 12; offset += 12)
+        {
+            clear_frame();
+            line(94 + offset, 119, 94 + offset, 70, 3);
+            line(94 + offset, 70, 94 + offset + side * 52, 40, 3);
+            for (i = 0; i < 4; ++i)
+            {
+                vision_process(&vision, &frame[0][0], W, H, W);
+                if (vision.ring_phase != VISION_RING_IDLE || vision.last_ring_hint)
+                {
+                    printf("120-degree corner misread as ring: side=%d offset=%d frame=%d\n",
+                           side, offset, i);
+                    return 9;
+                }
+            }
+        }
+    }
+    puts("calibrated synthetic 120-degree corners are not ring entries: OK");
+    /* 中间低对比丢帧不能被当成环岛入口的连续确认。 */
+    for (side = -1; side <= 1; side += 2)
+    {
+        clear_frame();
+        line(94, 0, 94, 119, 3);
+        line(94, 80, 94 + side * 46, 65, 3);
+        line(94 + side * 46, 65, 94 + side * 46, 40, 3);
+        line(94 + side * 46, 40, 94, 25, 3);
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.ring_phase != VISION_RING_IDLE || vision.ring_hint_frames != 1) return 10;
+        empty_frame();
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.ring_hint_frames || vision.ring_phase != VISION_RING_IDLE) return 11;
+        line(94, 0, 94, 119, 3);
+        line(94, 80, 94 + side * 46, 65, 3);
+        line(94 + side * 46, 65, 94 + side * 46, 40, 3);
+        line(94 + side * 46, 40, 94, 25, 3);
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.ring_phase != VISION_RING_IDLE || vision.ring_hint_frames != 1) return 12;
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.ring_phase != VISION_RING_ENTER) return 13;
+    }
+    puts("invalid frames do not confirm ring entry: OK");
     /* 在启用透视的合成相机帧中，先选到真实出口形状，紧接着出现直角。 */
     for (side = -1; side <= 1; side += 2)
     {
