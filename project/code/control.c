@@ -188,7 +188,14 @@ void control_drive_heading(float target_deg, float forward_mps,
     else
     {
         /* 连续视觉巡线每帧刷新相对目标角，清空积分防止长弯/环岛累积幽灵偏置；
-           新进入锁定直角时也清零历史积分，仅在固定目标角保持期间累积积分。 */
+           新进入锁定直角时也清零历史积分，且若残留差速与新转向相反则立即归零防外抛。 */
+        if (fabsf(target_deg - turn_target_deg) >= 35.0f &&
+             (target_deg - turn_angle_deg) * heading_correction_mps < 0.0f)
+        {
+            heading_correction_mps = 0.0f;
+            left_pid.target_mps = heading_forward_mps;
+            right_pid.target_mps = heading_forward_mps;
+        }
         heading_target_locked = 0;
         turn_integral_deg_s = 0.0f;
     }

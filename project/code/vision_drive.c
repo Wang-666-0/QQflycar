@@ -44,7 +44,7 @@
 #define FLYCAR_PREVIEW_PERCENT          60                                                      // 视觉前瞻比例，限制在 15～90
 #define FLYCAR_CAMERA_ROTATE_180        1                                                       // 摄像头旋转 180°，实车需根据安装方向设置
 #define FLYCAR_LINE_POLARITY            VISION_LINE_BRIGHT                                      // 视觉识别主线为亮色，实车需根据赛道颜色设置
-#define FLYCAR_RING_PERIMETER_COUNTS    151000u                                                 // 六边形约 1.8 m，实车测一圈后修正
+#define FLYCAR_RING_PERIMETER_COUNTS    0u                                                      // 不绑定单一周长；按图像环岛事件判断
 
 typedef enum
 {
@@ -214,12 +214,21 @@ static void drive_from_vision(const vision_result_t *r, float heading_deg)
             corner_target_deg = r->corner_angle_deg;
             corner_frames = 0;
         }
-        if (corner_frames < FLYCAR_CORNER_CONFIRM_FRAMES) ++corner_frames;
+        if (r->corner_preconfirmed)
+        {
+            corner_frames = FLYCAR_CORNER_CONFIRM_FRAMES;
+        }
+        else if (corner_frames < FLYCAR_CORNER_CONFIRM_FRAMES)
+        {
+            ++corner_frames;
+        }
         corner_row = r->corner_row;
         corner_entry_error = r->corner_entry_error;
         corner_phase = CORNER_APPROACH;
     }
-    else if (!(standalone_corner && corner_phase == CORNER_APPROACH &&
+    else if (!((vision.ring_phase == VISION_RING_IDLE ||
+                vision.ring_phase == VISION_RING_COOLDOWN) &&
+               corner_phase == CORNER_APPROACH &&
                corner_frames >= FLYCAR_CORNER_CONFIRM_FRAMES &&
                corner_direction(r) == corner_target_deg && (visible || r->sparse_corner)))
     {

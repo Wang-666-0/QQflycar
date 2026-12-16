@@ -40,7 +40,7 @@
 #include "vision_drive.h"
 
 /* 3：正式发车纯巡线（关闭图传、DVP连续满帧率）；2：实车巡线和 SPI 预览；1：停车全帧测试；0：独立轮速 PID 测试。 */
-#define MAIN_CAMERA_STREAM 2
+#define MAIN_CAMERA_STREAM 3
 
 #define PID_TEST_TARGET_MPS 0.70f
 

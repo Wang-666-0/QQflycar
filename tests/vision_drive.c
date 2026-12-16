@@ -111,6 +111,30 @@ int main(void)
     drive_from_vision(&r, heading);
     if (corner_phase != CORNER_TURNING) return __LINE__;
 
+    /* 出环已两帧确认的直角交接帧应即刻锁角，无需再等第 3 帧。 */
+    reset_vision();
+    vision.ring_phase = VISION_RING_COOLDOWN;
+    r = near_corner(1, FLYCAR_CORNER_ENTRY_ROW + 4);
+    r.corner_preconfirmed = 1;
+    drive_from_vision(&r, heading);
+    if (corner_phase != CORNER_TURNING) return __LINE__;
+
+    /* 冷却期内已连续两帧确认接近直角后，单帧旁线闪烁不应清空待锁直角。 */
+    reset_vision();
+    vision.ring_phase = VISION_RING_COOLDOWN;
+    r = near_corner(1, FLYCAR_CORNER_ENTRY_ROW - 4);
+    drive_from_vision(&r, heading);
+    drive_from_vision(&r, heading);
+    if (corner_phase != CORNER_APPROACH) return __LINE__;
+    vision.last_ring_hint = 1;
+    r.corner_angle_deg = 0;
+    drive_from_vision(&r, heading);
+    if (corner_phase != CORNER_APPROACH) return __LINE__;
+    vision.last_ring_hint = 0;
+    r = near_corner(1, FLYCAR_CORNER_ENTRY_ROW + 2);
+    drive_from_vision(&r, heading);
+    if (corner_phase != CORNER_TURNING) return __LINE__;
+
     for (side = -1; side <= 1; side += 2)
     {
         float locked_heading;
