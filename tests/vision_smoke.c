@@ -73,6 +73,33 @@ static int check(const char *name, vision_feature_t expected, int sign)
     return 0;
 }
 
+/* Same fixture runs with perspective off and through the simulated camera. */
+static int check_zigzag(int side, int exiting)
+{
+    clear_frame();
+    if (exiting)
+    {
+        vision.ring_phase = VISION_RING_EXIT_READY;
+        vision.ring_entry_side = (int8_t)side;
+        vision.ring_exit_seen = vision.ring_exit_confirmed = 1;
+    }
+    line(94, 1, 94, 54, 3);
+    line(94, 54, 94 - side * 26, 65, 3);
+    line(94 - side * 26, 65, 94, 76, 3);
+    line(94, 76, 94 + side * 30, 88, 3);
+    line(94 + side * 30, 88, 94, 102, 3);
+    line(94, 102, 94, 119, 3);
+    vision_process(&vision, &frame[0][0], W, H, W);
+    if (!vision.result.switchback || side * vision.result.error <= 10 || vision.result.preview_percent == 100)
+    {
+        printf("zigzag side=%d exiting=%d error=%d preview=%u feature=%s\n",
+               side, exiting, vision.result.error, vision.result.preview_percent,
+               vision_feature_name(vision.result.feature));
+        return 1;
+    }
+    return vision.result.feature != (exiting ? VISION_RING_EXIT : VISION_BEND);
+}
+
 int main(void)
 {
     int failed = 0, i, short_error, long_error;
@@ -724,6 +751,8 @@ int main(void)
     if (vision.ring_phase != VISION_RING_EXIT_READY || vision.ring_exit_confirmed)
         ++failed;
 
+    failed += check_zigzag(-1, 0) + check_zigzag(1, 0);
+    failed += check_zigzag(-1, 1) + check_zigzag(1, 1);
     if (failed) fprintf(stderr, "%d smoke cases failed\n", failed);
     return failed ? 1 : 0;
 }
