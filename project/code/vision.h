@@ -60,8 +60,8 @@ typedef struct
     uint8_t sparse_corner;     /* 近处白线入车底，仅远处单侧横臂支持短时直角续转 */
     uint8_t far_rows;          /* 远区有效行数；短视野时用于降低视觉速度目标 */
     uint8_t bend_strength;     /* 相邻近/中/远区最大横移，像素量，不是物理曲率 */
-    uint8_t switchback;        /* 中段与远段明显反向：先跟当前弯，并预告下一弯减速 */
-    uint8_t turn_transition;   /* 已解除旧直角或确认反向新目标，避免旧误差继续拖住 */
+    uint8_t switchback;        /* 连续主线出现反向折点，使用较近的转向目标 */
+    uint8_t turn_transition;   /* 旧直角解除或切换到反向直角 */
     uint8_t corner_preconfirmed;/* 出环交接时视觉已连续两帧确认同向直角，驱动层无需再等第3帧 */
     int8_t corner_angle_deg;   /* 本帧确认的直角，+90 左转、-90 右转、0 无 */
     int8_t corner_stem_yaw_deg;/* 入弯主干线相对车头的偏航补偿角（左正右负，度），消除斜向入弯欠转 */
