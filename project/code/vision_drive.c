@@ -32,19 +32,23 @@
 #define FLYCAR_NEXT_CORNER_ROW_MARGIN    8                                                      // 直角入弯行号与下一个角点行号的最小间隔，单位：像素行
 #define FLYCAR_CORNER_FORWARD_MPS       FLYCAR_CRUISE_SPEED_MPS                                 // 直角入弯前的前进速度，单位：米/秒
 #define FLYCAR_CORNER_MIN_WHEEL_MPS     0.0f                                                    // 直角入弯时的内轮最小速度，单位：米/秒
-#define FLYCAR_CORNER_EXIT_DEG          24.0f                                                   // 直角出弯时的航向差阈值，单位：度
-#define FLYCAR_CORNER_OBTUSE_EXIT_DEG   55.0f                                                   // 已转过至少 35° 且正对长直线时，允许 120°/135° 折线提前回接
+#define FLYCAR_CORNER_EXIT_DEG          16.0f                                                   // 直角出弯时的航向差阈值，单位：度（收紧以确保 90° 实打实转到位）
+#define FLYCAR_CORNER_OBTUSE_EXIT_DEG   48.0f                                                   // 已转过至少 42° 且正对居中长直线时，允许 120°/135° 折线提前回接
+#define FLYCAR_CORNER_REVERSE_EXIT_DEG  26.0f                                                   // 远处出现反向新直角时须至少转过 64° 才允许解锁，防止 Z 弯半途早退
+#define FLYCAR_CORNER_NEAR_REV_EXIT_DEG 42.0f                                                   // 反向新直角已抵近入弯行（<=15 cm）时允许提前解锁交接
 #define FLYCAR_CORNER_ALIGN_DEG          8.0f                                                   // 直角入弯后，连续两帧确认同向角点时的航向差阈值，单位：度
-#define FLYCAR_CORNER_EXIT_ERROR_PX     26                                                      // 直角出弯时的像素偏差阈值，单位：像素
-#define FLYCAR_CORNER_OBTUSE_ERROR_PX   12                                                      // 120°/135° 折线过弯时的像素偏差阈值，单位：像素
-#define FLYCAR_CORNER_OBTUSE_HEADING_PX 10                                                      // 120°/135° 折线过弯时的航向像素偏差阈值，单位：像素
+#define FLYCAR_CORNER_EXIT_ERROR_PX     22                                                      // 直角出弯时的像素偏差阈值，单位：像素
+#define FLYCAR_CORNER_REVERSE_ERROR_PX  56                                                      // 反向/同向近距新直角交接时的入口像素偏差容差，单位：像素
+#define FLYCAR_CORNER_OBTUSE_ERROR_PX   12                                                      // 120°/135° 折线过弯提前交回视觉时的像素偏差阈值，单位：像素
+#define FLYCAR_CORNER_OBTUSE_HEADING_PX 10                                                      // 120°/135° 折线过弯提前交回视觉时的航向像素偏差阈值，单位：像素
 #define FLYCAR_CORNER_TRAVEL_COUNTS     34000u                                                  // 约 0.40 m，覆盖 0.70 m/s 切线圆弧过弯及出弯找线
 
 #define FLYCAR_MIN_CONFIDENCE           15                                                      // 视觉有效扫描行占比阈值，低于此值认为赛道丢失
 #define FLYCAR_PREVIEW_PERCENT          60                                                      // 视觉前瞻比例，限制在 15～90
 #define FLYCAR_CAMERA_ROTATE_180        1                                                       // 摄像头旋转 180°，实车需根据安装方向设置
 #define FLYCAR_LINE_POLARITY            VISION_LINE_BRIGHT                                      // 视觉识别主线为亮色，实车需根据赛道颜色设置
-#define FLYCAR_RING_PERIMETER_COUNTS    0u                                                      // 不绑定单一周长；按图像环岛事件判断
+#define FLYCAR_RING_PERIMETER_COUNTS    0u                                                      // 不绑定单一周长；结合编码器累计转角与图像事件判断
+#define FLYCAR_RING_LAP_TURN_DEG        245.0f                                                  // 大小六边形环岛通用：环内累计转向满 245° 即开放出口选线
 
 typedef enum
 {
@@ -62,8 +66,11 @@ static uint8 corner_frames;
 static uint8 corner_row;
 static uint8 corner_recenter_frames;
 static int16_t corner_entry_error;
+static int8_t corner_stem_yaw_deg;
 static float corner_heading_deg;
 static uint32 corner_start_counts;
+static float ring_entry_heading_deg;
+static uint8 ring_heading_latched;
 
 /*
     视觉转角状态机：
@@ -78,6 +85,7 @@ static void clear_corner(void)
     corner_target_deg = 0;
     corner_frames = 0;
     corner_row = 0;
+    corner_stem_yaw_deg = 0;
 }
 
 /**
@@ -94,6 +102,64 @@ static void reset_vision(void)
     vision_set_ring_perimeter(&vision, FLYCAR_RING_PERIMETER_COUNTS);
     clear_corner();
     corner_recenter_frames = 0;
+    ring_entry_heading_deg = 0.0f;
+    ring_heading_latched = 0;
+}
+
+/* 利用双轮编码器累计航向角识别环岛绕圈进度：无论小环岛还是大环岛，绕行一圈转角均为 ~330°。 */
+static void update_ring_heading_progress(float heading_deg)
+{
+    if (vision.ring_phase == VISION_RING_IDLE ||
+        vision.ring_phase == VISION_RING_COOLDOWN ||
+        vision.ring_phase == VISION_RING_ABORT)
+    {
+        if (vision.ring_phase != VISION_RING_IDLE || !vision.ring_hint_frames)
+        {
+            ring_entry_heading_deg = heading_deg;
+            ring_heading_latched = 1;
+        }
+        vision.ring_lap_turned = 0;
+        vision.ring_confirmed_turn = 0;
+        return;
+    }
+    if (!ring_heading_latched)
+    {
+        ring_entry_heading_deg = heading_deg;
+        ring_heading_latched = 1;
+    }
+    if (vision.ring_entry_side != 0)
+    {
+        float turned_deg = -(float)vision.ring_entry_side *
+                           (heading_deg - ring_entry_heading_deg);
+        /* Y 岔路顶部人字汇合口处，另一支线从侧方汇入虽形似环岛入口，但车身实际朝远离该支线的方向拐回主干
+           （turned_deg <= -12°），立即撤销误触发的环岛状态，避免屏蔽 25 cm 后的红圈直角弯。 */
+        if ((vision.ring_phase == VISION_RING_ENTER ||
+             vision.ring_phase == VISION_RING_CIRCLE) &&
+            !vision.ring_confirmed_turn && turned_deg <= -12.0f)
+        {
+            vision.ring_phase = VISION_RING_IDLE;
+            vision.ring_side = 0;
+            vision.ring_hint_frames = 0;
+            vision.ring_entry_gap_frames = 0;
+            vision.ring_entry_side = 0;
+            vision.ring_clear_frames = 0;
+            return;
+        }
+        if (turned_deg >= 48.0f)
+        {
+            vision.ring_confirmed_turn = 1;
+        }
+        if (turned_deg >= FLYCAR_RING_LAP_TURN_DEG)
+        {
+            vision.ring_lap_turned = 1;
+            if (vision.ring_phase == VISION_RING_ENTER ||
+                vision.ring_phase == VISION_RING_CIRCLE)
+            {
+                vision.ring_phase = VISION_RING_EXIT_READY;
+                vision.ring_clear_frames = 0;
+            }
+        }
+    }
 }
 
 /**
@@ -146,19 +212,25 @@ static uint8 follow_locked_corner(const vision_result_t *r, float heading_deg)
     int8_t direction = corner_direction(r);
     uint8 next_corner = r->corner_angle_deg == -corner_target_deg;
     int16_t error_px = next_corner ? r->corner_entry_error : r->error;
-    uint8 standard_exit = remaining_deg <= FLYCAR_CORNER_EXIT_DEG && track_visible(r) &&
-                          (!direction || next_corner) &&
-                          abs(error_px) <= FLYCAR_CORNER_EXIT_ERROR_PX;
-    /* 旧弯已基本转到位，新同向角点仍在远处时，可作为下一个弯。
-       连续两帧确认；角点过近时不假定它就是新弯。 */
-    uint8 same_side_next = remaining_deg <= FLYCAR_CORNER_ALIGN_DEG &&
-                           track_visible(r) && r->confidence >= 50 &&
+    uint8 reverse_ready = next_corner &&
+                          abs(error_px) <= FLYCAR_CORNER_REVERSE_ERROR_PX &&
+                          (remaining_deg <= FLYCAR_CORNER_REVERSE_EXIT_DEG ||
+                           (r->corner_row >= FLYCAR_CORNER_ENTRY_ROW &&
+                            remaining_deg <= FLYCAR_CORNER_NEAR_REV_EXIT_DEG));
+    uint8 standard_exit = track_visible(r) &&
+                          ((!direction && remaining_deg <= FLYCAR_CORNER_EXIT_DEG &&
+                            abs(error_px) <= FLYCAR_CORNER_EXIT_ERROR_PX) ||
+                           reverse_ready);
+    /* 旧弯已基本转到位（或已实际驶过旧弯圆弧行程），新同向角点出现时及时交接给下一同向直角（如起点窄 U 弯）。 */
+    uint8 same_side_next = remaining_deg <= FLYCAR_CORNER_EXIT_DEG &&
+                           track_visible(r) && r->confidence >= 40 &&
                            direction == corner_target_deg &&
                            r->corner_angle_deg == corner_target_deg &&
-                           r->corner_row + FLYCAR_NEXT_CORNER_ROW_MARGIN < corner_row &&
-                           abs(r->corner_entry_error) <= FLYCAR_CORNER_EXIT_ERROR_PX;
+                           (r->corner_row + FLYCAR_NEXT_CORNER_ROW_MARGIN < corner_row ||
+                            vision.distance_counts - corner_start_counts >= FLYCAR_CORNER_TRAVEL_COUNTS / 3u) &&
+                           abs(r->corner_entry_error) <= FLYCAR_CORNER_REVERSE_ERROR_PX;
     uint8 obtuse_exit = remaining_deg <= FLYCAR_CORNER_OBTUSE_EXIT_DEG && track_visible(r) &&
-                        !direction && r->confidence >= 65 && r->far_rows >= 8 &&
+                        !direction && r->confidence >= 70 && r->far_rows >= 10 &&
                         abs(r->error) <= FLYCAR_CORNER_OBTUSE_ERROR_PX &&
                         abs(r->heading) <= FLYCAR_CORNER_OBTUSE_HEADING_PX;
 
@@ -197,6 +269,7 @@ static uint8 follow_locked_corner(const vision_result_t *r, float heading_deg)
 static void drive_from_vision(const vision_result_t *r, float heading_deg)
 {
     uint8 visible = track_visible(r);
+    update_ring_heading_progress(heading_deg);
     /* 确认出环后的冷却只抑制再次入环，不能屏蔽紧接着的独立直角。 */
     uint8 standalone_corner = (vision.ring_phase == VISION_RING_IDLE ||
                                vision.ring_phase == VISION_RING_COOLDOWN) &&
@@ -224,6 +297,7 @@ static void drive_from_vision(const vision_result_t *r, float heading_deg)
         }
         corner_row = r->corner_row;
         corner_entry_error = r->corner_entry_error;
+        corner_stem_yaw_deg = r->corner_stem_yaw_deg;
         corner_phase = CORNER_APPROACH;
     }
     else if (!((vision.ring_phase == VISION_RING_IDLE ||
@@ -235,13 +309,19 @@ static void drive_from_vision(const vision_result_t *r, float heading_deg)
         clear_corner();
     }
 
-    /* 识别到足够近的直角即刻按 0.70 m/s 切线圆弧锁航向过弯；近角入车底时延续同侧动作。 */
+    /* 识别到足够近的直角即刻按 0.70 m/s 切线圆弧锁航向过弯；叠加入弯主干偏航补偿消除斜向入弯欠转。 */
     if (corner_phase == CORNER_APPROACH && corner_frames >= FLYCAR_CORNER_CONFIRM_FRAMES &&
         ((fresh_corner && corner_row >= FLYCAR_CORNER_ENTRY_ROW) ||
          (r->sparse_corner && corner_row >= FLYCAR_CORNER_ENTRY_ROW - 8)))
     {
-        corner_heading_deg = heading_deg + corner_target_deg -
-                             FLYCAR_STEER_DEG_PER_PX * corner_entry_error;
+        float entry_trim_deg = -FLYCAR_STEER_DEG_PER_PX * (float)corner_entry_error;
+        if (r->valid_rows > 0)
+        {
+            if (corner_target_deg > 0 && entry_trim_deg < -3.0f) entry_trim_deg = -3.0f;
+            if (corner_target_deg < 0 && entry_trim_deg > 3.0f) entry_trim_deg = 3.0f;
+        }
+        corner_heading_deg = heading_deg + (float)corner_stem_yaw_deg +
+                             (float)corner_target_deg + entry_trim_deg;
         corner_start_counts = vision.distance_counts;
         corner_frames = 0;
         corner_phase = CORNER_TURNING;
@@ -346,6 +426,7 @@ uint8_t vision_drive_poll(void)
     vision_update_odometry(&vision, encoder_get_count(TIM2_ENCOEDER),
                            encoder_get_count(TIM4_ENCOEDER));
     control_turn_read(&heading_deg);
+    update_ring_heading_progress(heading_deg);
     /* 出弯区域重新从当前图像找线，清除入弯横臂的历史保持。 */
     if (corner_phase == CORNER_REACQUIRE ||
         (corner_phase == CORNER_TURNING &&
