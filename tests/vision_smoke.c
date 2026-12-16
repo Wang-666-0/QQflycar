@@ -100,6 +100,49 @@ static int check_zigzag(int side, int exiting)
     return vision.result.feature != (exiting ? VISION_RING_EXIT : VISION_BEND);
 }
 
+/* 从 Y 字汇合的任一支路驶向主干，入口保护已过期。 */
+static int check_fork_rejoin(int branch_side)
+{
+    int i, trunk_error;
+    clear_frame();
+    vision.fork_first_side = (int8_t)-branch_side;
+    vision.fork_passes = 1;
+    /* 前一帧曾误报侧线，本帧确认汇合后须清除旧候选。 */
+    vision.ring_hint_frames = 1;
+    vision.ring_entry_side = (int8_t)-branch_side;
+    line(94, 119, 94, 76, 3);
+    line(94, 76, 94 - branch_side * 9, 56, 3);
+    line(94 - branch_side * 9, 56, 94 - branch_side * 29, 0, 3);
+    line(94 - branch_side * 64, 109, 94 - branch_side * 9, 56, 3);
+    for (i = 0; i < 3; ++i)
+        vision_process(&vision, &frame[0][0], W, H, W);
+    trunk_error = vision.result.center[36] - (94 - branch_side * 16);
+    if (vision.ring_phase != VISION_RING_IDLE || vision.last_ring_hint ||
+        vision.ring_hint_frames ||
+        vision.result.feature == VISION_FORK || vision.fork_passes != 1 ||
+        !vision.result.valid[36] || trunk_error < -8 || trunk_error > 8)
+    {
+        printf("fork rejoin side=%d ring=%d hint=%d feature=%s x36=%d\n",
+               branch_side, vision.ring_phase, vision.last_ring_hint,
+               vision_feature_name(vision.result.feature), vision.result.center[36]);
+        return 1;
+    }
+    /* 汇合后遇到同侧真正分出的环岛，不能被前一段的处理遮掉。 */
+    empty_frame();
+    line(94, 0, 94, 119, 3);
+    line(94, 80, 94 + branch_side * 46, 65, 3);
+    line(94 + branch_side * 46, 65, 94 + branch_side * 46, 40, 3);
+    line(94 + branch_side * 46, 40, 94, 25, 3);
+    for (i = 0; i < 2; ++i)
+        vision_process(&vision, &frame[0][0], W, H, W);
+    if (vision.ring_phase != VISION_RING_ENTER || vision.ring_entry_side != branch_side)
+    {
+        printf("ring after fork rejoin side=%d skipped\n", branch_side);
+        return 1;
+    }
+    return 0;
+}
+
 int main(void)
 {
     int failed = 0, i, short_error, long_error;
@@ -753,6 +796,7 @@ int main(void)
 
     failed += check_zigzag(-1, 0) + check_zigzag(1, 0);
     failed += check_zigzag(-1, 1) + check_zigzag(1, 1);
+    failed += check_fork_rejoin(-1) + check_fork_rejoin(1);
     if (failed) fprintf(stderr, "%d smoke cases failed\n", failed);
     return failed ? 1 : 0;
 }

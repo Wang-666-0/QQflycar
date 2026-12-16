@@ -268,12 +268,13 @@ static int row_runs(const vision_result_t *r, int w, int y,
 /* 先从车前向远处追当前主线，再按每行主线位置寻找侧支线。
    用侧线相对主线的间距变化区分分支和平行邻线，容忍车身偏位和偏航。 */
 static int ring_hint(const vision_result_t *r, int w, int h, int track_x,
-                     int idle_entry_only)
+                     int idle_entry_only, int *fork_join)
 {
     int left = 0, right = 0, y;
     int left_min = w, left_max = 0, right_min = w, right_max = 0;
     int left_first_gap = 0, left_last_gap = 0;
     int right_first_gap = 0, right_last_gap = 0;
+    int left_first_y = 0, left_last_y = 0, right_first_y = 0, right_last_y = 0;
     int last_main_y = -1, last_main_x = track_x;
     int prev = track_x, anchored = 0, gap = 0, junction_rows = 0;
     int origin_x = track_x, origin_y = h - 2, base_x = track_x, base_y = h - 2;
@@ -334,16 +335,26 @@ static int ring_hint(const vision_result_t *r, int w, int h, int track_x,
         }
         if (left_gap < w / 2)
         {
-            if (!left) left_first_gap = left_gap;
+            if (!left)
+            {
+                left_first_gap = left_gap;
+                left_first_y = y;
+            }
             left_last_gap = left_gap;
+            left_last_y = y;
             ++left;
             if (left_gap < left_min) left_min = left_gap;
             if (left_gap > left_max) left_max = left_gap;
         }
         if (right_gap < w / 2)
         {
-            if (!right) right_first_gap = right_gap;
+            if (!right)
+            {
+                right_first_gap = right_gap;
+                right_first_y = y;
+            }
             right_last_gap = right_gap;
+            right_last_y = y;
             ++right;
             if (right_gap < right_min) right_min = right_gap;
             if (right_gap > right_max) right_max = right_gap;
@@ -369,6 +380,22 @@ static int ring_hint(const vision_result_t *r, int w, int h, int track_x,
             if (right && right_last_gap + 6 < right_first_gap) right = 0;
             if (left && left_last_gap + 6 < left_first_gap) left = 0;
         }
+    }
+    /* 从支路驶向 Y 字汇合端时，另一条腿从近区开始就已分开，
+       往前逐渐靠近，消失后当前主线还向远处延伸。只在检查新入口时
+       排除这种形状；已入环的出口跟踪仍使用原来的侧线证据。 */
+    if (fork_join &&
+        ((left >= 4 && left_first_y >= h * 3 / 5 &&
+          left_first_gap - left_last_gap >= w / 16 &&
+          left_max <= left_first_gap + w / 24 &&
+          left_last_gap <= w / 12 + 4 && left_last_y - last_main_y >= 6) ||
+         (right >= 4 && right_first_y >= h * 3 / 5 &&
+          right_first_gap - right_last_gap >= w / 16 &&
+          right_max <= right_first_gap + w / 24 &&
+          right_last_gap <= w / 12 + 4 && right_last_y - last_main_y >= 6)))
+    {
+        *fork_join = 1;
+        return 0;
     }
     /* 邻近赛道（如凸字形口袋弯对面竖颈，间距约 40～48 px）即使外扩也不与当前主线相连；
        真正从主线分出的环岛支线最小间距必贴近分叉口（<= w/5 ≈ 37 px），且须有明显横向汇合/张开变化。 */
@@ -706,7 +733,7 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
 {
     /* 单帧流程：自适应阈值→二值化→逐行追线→识别路况→计算转向偏差。 */
     vision_result_t *r;
-    int w = width, h = height, contrast = 0, hint, y;
+    int w = width, h = height, contrast = 0, hint, fork_join = 0, y;
     int prev, near_sum = 0, near_count = 0;
     int mid_sum = 0, mid_count = 0, far_sum = 0, far_count = 0;
     int wide_y = -1, wide_left = 0, wide_right = 0, widest_run = 0;
@@ -770,7 +797,8 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
 #endif
     hint = ring_hint(r, w, h, clamp_i(ctx->last_center, 1, w - 2),
                      ctx->ring_phase == VISION_RING_IDLE ||
-                     ctx->ring_phase == VISION_RING_COOLDOWN);
+                     ctx->ring_phase == VISION_RING_COOLDOWN,
+                     ctx->ring_phase == VISION_RING_IDLE ? &fork_join : NULL);
     if (ctx->ring_phase == VISION_RING_IDLE && ctx->fork_merge_frames)
         hint = 0; /* 避免把 Y 岔路汇合处的支线当成环岛入口。 */
 
@@ -842,7 +870,7 @@ track_rows:
            已出现非岔路画面后，停止继续施加旧岔路方向奖励；
            清除计数仍按原来的多帧条件，避免一次岔路计数多次。 */
         {
-            int active_fork_side = track_ring_phase == VISION_RING_IDLE && !hint &&
+            int active_fork_side = track_ring_phase == VISION_RING_IDLE && !hint && !fork_join &&
                                    (!ctx->fork_active || ctx->fork_clear_frames == 0) &&
                                    symmetric_split_rows >= 2 &&
                                    y < h * 2 / 3 && near_split_rows <= 2 ?
@@ -976,7 +1004,7 @@ track_rows:
             ctx->ring_hint_frames = 1;
             ctx->ring_entry_gap_frames = 0;
         }
-        else if (ctx->ring_hint_frames && !ctx->ring_entry_gap_frames)
+        else if (!fork_join && ctx->ring_hint_frames && !ctx->ring_entry_gap_frames)
         {
             /* 低机位下支线可能在相邻两帧间被车头短暂遮挡。 */
             ctx->ring_entry_gap_frames = 1;
@@ -1578,7 +1606,7 @@ track_rows:
     else if (r->feature != VISION_CROSS && r->feature != VISION_TURN_LEFT &&
              r->feature != VISION_TURN_RIGHT)
     {
-        if (ctx->ring_phase == VISION_RING_IDLE && !hint &&
+        if (ctx->ring_phase == VISION_RING_IDLE && !hint && !fork_join &&
             split_rows >= BRANCH_ROWS_MIN &&
             symmetric_split_rows >= BRANCH_ROWS_MIN &&
             near_split_rows <= 2)

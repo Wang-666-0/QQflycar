@@ -24,7 +24,7 @@ static int check_exit_rejects_untracked_hint(void)
     paint_segment(82, 94, 95, 94);
     paint_segment(82, 114, 95, 142);
     vision_process(&ctx, &frame[0][0], 188, 120, 188);
-    return ring_hint(&ctx.result, 188, 120, 94, 0) != 1 ||
+    return ring_hint(&ctx.result, 188, 120, 94, 0, NULL) != 1 ||
            ctx.result.feature != VISION_LOST ||
            ctx.ring_phase != VISION_RING_EXIT_READY || ctx.ring_exit_seen;
 }
