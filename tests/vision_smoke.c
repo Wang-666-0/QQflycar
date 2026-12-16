@@ -106,7 +106,7 @@ int main(void)
     line(140, 45, 140, 30, 3);
     vision_set_preview(&vision, 50);
     vision_process(&vision, &frame[0][0], W, H, W);
-    if (vision.result.preview_percent != 50) ++failed;
+    if (vision.result.preview_percent > 50) ++failed; /* 断线时可收近前瞻，但不能错误增大 */
 
     /* 赛道视频中的折角含一段 45 度过渡线，而非单个横向直角白条。 */
     clear_frame();
@@ -419,6 +419,8 @@ int main(void)
         line(94, 119, 94, 70, 3);
         line(94, 70, 54, 8, 3);
         line(94, 70, 134, 8, 3);
+        vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.fork_active || vision.fork_passes != i) ++failed;
         vision_process(&vision, &frame[0][0], W, H, W);
         printf("lap %d feature=%s error=%d first=%d passes=%u far=%d\n",
                i + 1, vision_feature_name(vision.result.feature),

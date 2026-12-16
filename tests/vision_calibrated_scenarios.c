@@ -141,6 +141,8 @@ int main(void)
         line(94, 70, 54, 8, 3);
         line(94, 70, 134, 8, 3);
         vision_process(&vision, &frame[0][0], W, H, W);
+        if (vision.result.feature != VISION_FORK || vision.fork_active) return 4;
+        vision_process(&vision, &frame[0][0], W, H, W);
         if (vision.result.feature != VISION_FORK || !vision.fork_active) return 4;
         empty_frame();
         line(94, 0, 94, 119, 3);

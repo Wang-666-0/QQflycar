@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-/* 摄像头默认帧为 188×120；处理函数也接受不超过此尺寸的小图。 */
+/* 当前透视矩阵和经验阈值针对 188×120；vision_process 仅接受此尺寸。 */
 #define VISION_MAX_W 188
 #define VISION_MAX_H 120
 #define VISION_MASK_STRIDE ((VISION_MAX_W + 7) / 8)
@@ -84,6 +84,7 @@ typedef struct
     uint8_t fork_passes;       /* 完整通过岔路的次数，用奇偶决定下次选左/右 */
     int8_t fork_first_side;    /* 未预置路线时，记住第一次实际选择的岔路方向 */
     uint8_t fork_active;
+    uint8_t fork_candidate_frames; /* 连续岔路候选确认计数 */
     uint8_t fork_clear_frames;
     uint8_t fork_merge_frames; /* 进入 Y 岔路后的汇合保护期：抑制顶部人字汇合口被误判为环岛入口 */
     uint8_t ring_confirmed_turn;/* 编码器确认车身已向环岛侧转入足够角度，区分真环岛与岔路汇合误触发 */
@@ -94,7 +95,7 @@ typedef struct
     int8_t fork_route[VISION_MAX_FORK_ROUTE]; /* -1 左，+1 右；按通过岔路的次数索引 */
     uint8_t fork_route_len;     /* 为 0 时首圈自主选线，第二次走相反分支 */
     uint8_t rotate_180;        /* 摄像头倒装时将原始帧旋转 180° 后再识别 */
-    uint8_t lap_count;         /* 已完成的岔路圈次；上电初始化为 0 */
+    uint8_t lap_count;         /* 岔路通过次数的镜像，不是独立起终点计圈 */
     vision_ring_phase_t ring_phase;
     uint8_t ring_hint_frames;
     uint8_t ring_entry_gap_frames; /* 入口提示短暂遮挡时保留一次机会 */

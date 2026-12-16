@@ -13,6 +13,8 @@
 #define BRANCH_GAP_MIN      10
 #define BRANCH_ROWS_MIN      5
 #define FORK_CLEAR_FRAMES    4
+#define FORK_CONFIRM_FRAMES  2 /* 连续识别才确认进入岔路 */
+#define TRACK_MAX_GAP_ROWS  12 /* 主线锚定后最多跨越的连续缺失行数 */
 #define RING_ENTRY_FRAMES    2
 #define RING_REVISIT_CORNERS 4 /* 避免刚入环时把同一入口误当作绕行一圈 */
 #define RING_CLEAR_FRAMES    5
@@ -40,14 +42,12 @@
 #endif
 
 #if VISION_PERSPECTIVE_ENABLE
-/* 输出188×120 -> 旋正输入188×120。
-   RUBO逆矩阵的输入图为94×60、输出图为188×120；由于图传是对旋正
-   相机帧每隔2像素采样，故其矩阵前两行乘2、分母行保持不变。
-   方纸与车身中心的对齐尚未确认，必须核验中心及左右方向。 */
+/* 用户提供的逆矩阵：输出 188×120 坐标 -> 旋正后的输入坐标。
+   矩阵直接用于完整分辨率图像；换相机安装位置后需要重新核验。 */
 static const float perspective_matrix[3][3] = {
-    {1.033720f, -0.289196f,  1.156782f},
-    {0.000000f,  0.781444f, -11.690892f},
-    {0.000000f, -0.003077f,  1.046027f}
+    {1.084374f, -0.311610f, -7.063170f},
+    {0.000000f,  0.766872f, -2.136336f},
+    {0.000000f, -0.003315f,  1.009235f}
 };
 static uint8_t perspective_mask[VISION_MAX_H][VISION_MASK_STRIDE];
 #endif
@@ -673,12 +673,14 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
     int preview_lead = 0, corner_entry_x = -1, corner_dead_end = 0;
     int strict_dead_end = 0, branch_a_row = -1, last_valid_y = -1;
     uint8_t exit_corner_preconfirmed = 0, entered_ring_this_frame = 0;
+    uint8_t fork_active_before_entry;
     int near_x, mid_x, far_x, preview, mid_direction, far_direction;
     int16_t maze_left[VISION_MAX_H], maze_right[VISION_MAX_H];
     int maze_found;
 
     if (!ctx) return;
     r = &ctx->result;
+    fork_active_before_entry = ctx->fork_active;
     memset(r, 0, sizeof(*r));
     if (ctx->recent_track_frames) --ctx->recent_track_frames;
     if (ctx->fork_merge_frames) --ctx->fork_merge_frames;
@@ -689,13 +691,13 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
         return; /* 只有重新从起点初始化才解除超时停车。 */
     }
     /* 输入无效或画面几乎无明暗对比时，直接报告丢线。 */
-    if (!gray || w < 16 || w > VISION_MAX_W || h < 16 || h > VISION_MAX_H ||
-        stride < width)
+    if (!gray || w != VISION_MAX_W || h != VISION_MAX_H || stride < width)
     {
         /* 无效帧不能把相隔很久的两次侧线提示拼成连续入环证据。 */
         if (ctx->ring_phase == VISION_RING_IDLE)
             ctx->ring_hint_frames = ctx->ring_entry_gap_frames = 0;
         ctx->ring_exit_corner_frames = 0;
+        ctx->fork_candidate_frames = ctx->fork_clear_frames = 0;
         r->feature = VISION_LOST;
         return;
     }
@@ -706,6 +708,7 @@ void vision_process(vision_context_t *ctx, const uint8_t *gray,
         if (ctx->ring_phase == VISION_RING_IDLE)
             ctx->ring_hint_frames = ctx->ring_entry_gap_frames = 0;
         ctx->ring_exit_corner_frames = 0;
+        ctx->fork_candidate_frames = ctx->fork_clear_frames = 0;
         r->feature = VISION_LOST;
         return;
     }
@@ -835,6 +838,8 @@ track_rows:
         run_t runs[16];
         int n = row_runs(r, w, y, runs, 16);
         int pick, i, nearby = 0, left_branch = 0, right_branch = 0;
+        /* 已找到近处主线后，不能跨越大段黑底接到远处另一条线。 */
+        if (last_valid_y >= 0 && last_valid_y - y > TRACK_MAX_GAP_ROWS) break;
         for (i = 0; i < n; ++i)
         {
             if (runs[i].width <= NORMAL_RUN_MAX &&
@@ -950,6 +955,21 @@ track_rows:
                                       (h - 1 - h / 4), 0, 100);
     if (valid_rows < h / 7 || !near_count)
     {
+        /* 本帧只靠侧线候选触发入环，但最终未追到近处主线：撤销本帧入环。 */
+        if (entered_ring_this_frame)
+        {
+            ctx->ring_phase = VISION_RING_IDLE;
+            ctx->ring_side = 0;
+            ctx->ring_frames = 0;
+            ctx->fork_active = fork_active_before_entry;
+        }
+        if (ctx->ring_phase == VISION_RING_IDLE)
+        {
+            ctx->ring_hint_frames = ctx->ring_entry_gap_frames = 0;
+            ctx->ring_entry_side = 0;
+            ctx->last_ring_hint = 0;
+        }
+        ctx->fork_candidate_frames = ctx->fork_clear_frames = 0;
         ctx->ring_exit_corner_frames = 0;
         if (!near_count && ctx->recent_track_frames &&
             (ctx->ring_phase == VISION_RING_IDLE || ctx->ring_phase == VISION_RING_COOLDOWN) && !hint &&
@@ -1638,22 +1658,44 @@ track_rows:
     /* 支线消失并保持数帧后才计为通过一次岔路，避免同一岔路被连续计数。 */
     if (r->feature == VISION_FORK)
     {
-        if (!ctx->fork_first_side && !ctx->fork_passes)
+        if (ctx->fork_candidate_frames < FORK_CONFIRM_FRAMES)
+            ++ctx->fork_candidate_frames;
+        if (ctx->fork_candidate_frames >= FORK_CONFIRM_FRAMES &&
+            !ctx->fork_first_side && !ctx->fork_passes)
         {
             int chosen = far_x - near_x;
             if (chosen > w / 16) ctx->fork_first_side = 1;
             else if (chosen < -w / 16) ctx->fork_first_side = -1;
         }
-        ctx->fork_active = 1;
+        /* 候选第一帧给予短保护，避免下一帧岔路汇合处被抢判为环岛；
+           只有连续确认后才启用完整保护并开始计次。 */
+        if (!ctx->fork_active && ctx->fork_candidate_frames < FORK_CONFIRM_FRAMES &&
+            ctx->fork_merge_frames < 5) ctx->fork_merge_frames = 5;
+        if (ctx->fork_candidate_frames >= FORK_CONFIRM_FRAMES)
+        {
+            ctx->fork_active = 1;
+            ctx->fork_merge_frames = 110;
+        }
         ctx->fork_clear_frames = 0;
-        ctx->fork_merge_frames = 110;
     }
-    else if (ctx->fork_active && ++ctx->fork_clear_frames >= FORK_CLEAR_FRAMES)
+    else
     {
-        if (ctx->fork_passes < 255) ++ctx->fork_passes;
-        ctx->lap_count = ctx->fork_passes;
-        ctx->fork_active = 0;
-        ctx->fork_clear_frames = 0;
+        ctx->fork_candidate_frames = 0;
+        /* 仅可靠的单主线路况才能累积离开证据；十字、直角不作通过确认。 */
+        if (ctx->fork_active &&
+            (r->feature == VISION_STRAIGHT || r->feature == VISION_BEND) &&
+            !hint && split_rows == 0 && near_split_rows == 0 &&
+            near_count >= 4 && far_count >= 4 && r->confidence >= 35)
+        {
+            if (++ctx->fork_clear_frames >= FORK_CLEAR_FRAMES)
+            {
+                if (ctx->fork_passes < 255) ++ctx->fork_passes;
+                ctx->lap_count = ctx->fork_passes; /* 岔路通过次数，不是独立起终点计圈 */
+                ctx->fork_active = 0;
+                ctx->fork_clear_frames = 0;
+            }
+        }
+        else ctx->fork_clear_frames = 0;
     }
 
     error = clamp_i(target - w / 2, -w / 2, w / 2);

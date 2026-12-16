@@ -400,7 +400,9 @@ static int check_y_fork_merge_to_corner(int merge_side)
             if (x >= 1 && x < 187) frame[y][x] = 220;
     }
     vision_process(&ctx, &frame[0][0], 188, 120, 188);
-    if (ctx.result.feature != VISION_FORK || !ctx.fork_merge_frames) return 1;
+    if (ctx.result.feature != VISION_FORK || !ctx.fork_merge_frames || ctx.fork_active) return 1;
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.result.feature != VISION_FORK || !ctx.fork_active || ctx.fork_merge_frames < 100) return 1;
 
     /* 沿支线行驶 20 帧后到达顶部人字汇合口（另一支线从侧方收敛汇入） */
     make_straight();
