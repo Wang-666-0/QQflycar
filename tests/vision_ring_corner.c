@@ -436,6 +436,68 @@ static int check_y_fork_merge_to_corner(int merge_side)
     return 0;
 }
 
+/* 离开口袋弯绿圈直角（IDLE 态 + 对侧约 43 px 并列竖颈干扰）：
+   1) 车身从 ↘ 斜颈拐入时尚带 ~22° 左偏航，使右转 90° 横臂向右下倾斜（y=64..86，单行宽仅 22 px < 44 px 且与主干分叉）；
+   2) 车身回正过头带 ~18° 右偏航，使右转 90° 横臂向右上倾斜（斜率 ~2.9 px/行），均须由二维点积正交判据识别为真直角。 */
+static int check_green_circle_yawed_pocket_exit(int side)
+{
+    int x, y;
+    /* 1. 横臂向右下/左下倾斜（单行切片仅 22 px < 44 px，落在顶点下方） */
+    memset(frame, 35, sizeof(frame));
+    for (y = 64; y <= 116; ++y)
+    {
+        int cx = 96 - side * ((y - 64) * 2 / 5);
+        for (x = cx - 4; x <= cx + 4; ++x) frame[y][x] = 220;
+    }
+    for (y = 64; y <= 86; ++y)
+    {
+        int start = side > 0 ? (96 + (y - 64) * 5 / 2) : (75 - (y - 64) * 5 / 2);
+        for (x = start; x < start + 22; ++x)
+            if (x >= 1 && x < 187) frame[y][x] = 220;
+    }
+    for (y = 58; y <= 104; ++y)
+    {
+        int opp = 96 - side * (44 + (104 - y) / 4);
+        for (x = opp - 3; x <= opp + 3; ++x)
+            if (x >= 1 && x < 187) frame[y][x] = 220;
+    }
+    vision_init(&ctx);
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.ring_phase != VISION_RING_IDLE ||
+        ctx.result.corner_angle_deg != (side > 0 ? -90 : 90)) return 1;
+    if (side > 0 && ctx.result.corner_stem_yaw_deg > -14) return 2;
+    if (side < 0 && ctx.result.corner_stem_yaw_deg < 14) return 3;
+
+    /* 1b. 若此前在口袋弯双竖颈/斜屋顶处误入伪环岛 CIRCLE 态并绕过屋顶 180°（ring_confirmed_turn=1），
+       遇到反侧断头绿圈直角时也必须立即脱困解锁 ±90°。 */
+    vision_init(&ctx);
+    ctx.ring_phase = VISION_RING_CIRCLE;
+    ctx.ring_entry_side = (int8_t)-side;
+    ctx.ring_confirmed_turn = 1;
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.ring_phase != VISION_RING_IDLE ||
+        ctx.result.corner_angle_deg != (side > 0 ? -90 : 90)) return 5;
+
+    /* 2. 横臂向右上/左上倾斜（主干反向倾斜，二者地面夹角仍为 90° 正交，不能被误滤为屋顶钝角） */
+    memset(frame, 35, sizeof(frame));
+    for (y = 68; y <= 116; ++y)
+    {
+        int cx = 94 + side * ((y - 68) / 3);
+        for (x = cx - 4; x <= cx + 4; ++x) frame[y][x] = 220;
+    }
+    for (y = 54; y <= 67; ++y)
+    {
+        int shift = (67 - y) * 14 / 5;
+        int start = side > 0 ? (90 + shift) : (52 - shift);
+        for (x = start; x < start + 46; ++x)
+            if (x >= 1 && x < 187) frame[y][x] = 220;
+    }
+    vision_init(&ctx);
+    vision_process(&ctx, &frame[0][0], 188, 120, 188);
+    if (ctx.result.corner_angle_deg != (side > 0 ? -90 : 90)) return 4;
+    return 0;
+}
+
 int main(void)
 {
     int a = check_corner(-1, VISION_RING_COOLDOWN);
@@ -453,10 +515,11 @@ int main(void)
     int t = check_idle_neighbor_dead_end_corner(-1) || check_idle_neighbor_dead_end_corner(1);
     int u = check_oblique_stem_yaw(-1) || check_oblique_stem_yaw(1);
     int v = check_y_fork_merge_to_corner(-1) || check_y_fork_merge_to_corner(1);
-    if (a || b || c || d || e || f || g || h || m || n || p || q || s || t || u || v)
+    int w = check_green_circle_yawed_pocket_exit(-1) || check_green_circle_yawed_pocket_exit(1);
+    if (a || b || c || d || e || f || g || h || m || n || p || q || s || t || u || v || w)
     {
-        printf("ring/corner failed: %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
-               a, b, c, d, e, f, g, h, m, n, p, q, s, t, u, v);
+        printf("ring/corner failed: %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
+               a, b, c, d, e, f, g, h, m, n, p, q, s, t, u, v, w);
         return 1;
     }
     puts("ring cooldown corner detection: OK");

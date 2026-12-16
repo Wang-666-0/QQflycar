@@ -216,7 +216,9 @@ static uint8 follow_locked_corner(const vision_result_t *r, float heading_deg)
                           abs(error_px) <= FLYCAR_CORNER_REVERSE_ERROR_PX &&
                           (remaining_deg <= FLYCAR_CORNER_REVERSE_EXIT_DEG ||
                            (r->corner_row >= FLYCAR_CORNER_ENTRY_ROW &&
-                            remaining_deg <= FLYCAR_CORNER_NEAR_REV_EXIT_DEG));
+                            remaining_deg <= FLYCAR_CORNER_NEAR_REV_EXIT_DEG) ||
+                           (r->corner_row >= FLYCAR_CORNER_ENTRY_ROW + 8 &&
+                            remaining_deg <= 60.0f));
     uint8 standard_exit = track_visible(r) &&
                           ((!direction && remaining_deg <= FLYCAR_CORNER_EXIT_DEG &&
                             abs(error_px) <= FLYCAR_CORNER_EXIT_ERROR_PX) ||
@@ -342,6 +344,12 @@ static void drive_from_vision(const vision_result_t *r, float heading_deg)
     if (corner_phase == CORNER_APPROACH)
     {
         error_px = corner_entry_error;
+        /* 直角已逼近入弯线时，禁止准备帧因偏位朝转弯反方向打舵外抛。 */
+        if (corner_row >= FLYCAR_CORNER_ENTRY_ROW - 10 &&
+            (int)corner_target_deg * (int)error_px > 0)
+        {
+            error_px = 0;
+        }
     }
 
     /* 出弯短暂使用近处可靠线位修正车身位置；仍可照常识别下一直角。
