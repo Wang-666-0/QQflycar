@@ -375,6 +375,32 @@ static void drive_from_vision(const vision_result_t *r, float heading_deg)
 }
 
 /**
+ * 待发车时显示巡线使用的二值图。图像已在视觉处理中旋正，按竖屏宽度等比缩放。
+ */
+static void show_vision_preview(const vision_result_t *result)
+{
+    enum {
+        PREVIEW_WIDTH = 128,
+        PREVIEW_HEIGHT = (MT9V03X_H * PREVIEW_WIDTH + MT9V03X_W / 2) / MT9V03X_W,
+        PREVIEW_TOP = (160 - PREVIEW_HEIGHT) / 2
+    };
+    uint8 row[PREVIEW_WIDTH];
+    uint16 x, y;
+
+    // 视觉位图按行补齐，逐行解包成 0/1，避免再分配整帧缓冲区。
+    for (y = 0; y < PREVIEW_HEIGHT; ++y)
+    {
+        uint16 source_y = (y * MT9V03X_H + PREVIEW_HEIGHT / 2) / PREVIEW_HEIGHT;
+        for (x = 0; x < PREVIEW_WIDTH; ++x)
+        {
+            uint16 source_x = (x * MT9V03X_W + PREVIEW_WIDTH / 2) / PREVIEW_WIDTH;
+            row[x] = vision_binary_get(result, source_x, source_y);
+        }
+        tft180_show_gray_image(0, PREVIEW_TOP + y, row, PREVIEW_WIDTH, 1, PREVIEW_WIDTH, 1, 1);
+    }
+}
+
+/**
  * 初始化视觉驱动
  * @param void
  * @return uint8 1表示初始化成功，0表示初始化失败
@@ -382,13 +408,15 @@ static void drive_from_vision(const vision_result_t *r, float heading_deg)
 uint8_t vision_drive_init(void)
 {
     clock_init(SYSTEM_CLOCK_120M);
-    debug_init();
     car_motor_init();
     control_init();
+    tft180_set_color(RGB565_WHITE, RGB565_BLACK);
+    tft180_init();
+    TFT180_BLK(0);  // 首帧绘制完成后再点亮背光
+    debug_init();   // TFT 初始化会注册屏幕调试输出，恢复原有串口调试
     gpio_init(B14, GPI, GPIO_HIGH, GPI_PULL_UP);
     gpio_init(B12, GPI, GPIO_HIGH, GPI_PULL_UP);
     gpio_init(D8,  GPI, GPIO_HIGH, GPI_PULL_UP);
-    gpio_init(TFT180_BL_PIN, GPO, GPIO_LOW, GPO_PUSH_PULL);
     if (mt9v03x_init()) return 0;
     car_encoder_init();
     reset_vision();
@@ -424,6 +452,7 @@ uint8_t vision_drive_poll(void)
         system_delay_ms(20);
         if (read_key_code() == 3)
         {
+            TFT180_BLK(0);
             reset_vision();
             motor_enabled = 1;
         }
@@ -446,5 +475,10 @@ uint8_t vision_drive_poll(void)
     }
     vision_process(&vision, &mt9v03x_image[0][0], MT9V03X_W, MT9V03X_H, MT9V03X_W);
     if (motor_enabled) drive_from_vision(&vision.result, heading_deg);
+    else
+    {
+        show_vision_preview(&vision.result);
+        TFT180_BLK(1);
+    }
     return 1;
 }
